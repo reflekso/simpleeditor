@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QString>
+#include <QVector>
 
 struct MarkdownRenderOptions {
     QString fontFamily = "sans-serif";
@@ -27,10 +28,19 @@ struct MarkdownRenderOptions {
     QString baseDir;
 };
 
+// A fenced or indented code block collected while rendering. The HTML only
+// contains a marker paragraph for each block; the view draws the block as a
+// custom text object with its own horizontal scroll.
+struct MarkdownCodeBlock {
+    QString code;
+    QString lang;
+};
+
 class MarkdownRenderer {
 public:
     static QString toHtml(const QString &markdown,
-                          const MarkdownRenderOptions &options);
+                          const MarkdownRenderOptions &options,
+                          QVector<MarkdownCodeBlock> *codeBlocks = nullptr);
 };
 
 #endif // MARKDOWNRENDERER_H

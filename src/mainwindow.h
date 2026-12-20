@@ -17,6 +17,7 @@
 
 class QTermWidget;
 class MarkdownHighlighter;
+class MarkdownView;
 class GitFileSystemModel;
 class QComboBox;
 class QToolButton;
@@ -98,7 +99,7 @@ private:
     // widgets
     QStackedWidget *stack;
     QPlainTextEdit *rawEdit;
-    QTextBrowser *renderView;
+    MarkdownView *renderView;
     QTextBrowser *helpView;
     QDockWidget *explorerDock;
     QWidget *explorerHeader;

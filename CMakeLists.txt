@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(simpleeditor VERSION 1.1.0 LANGUAGES CXX)
+project(simpleeditor VERSION 1.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_AUTOMOC ON)
@@ -35,6 +35,8 @@ add_executable(simpleeditor
     src/markdownhighlighter.h
     src/markdownrenderer.cpp
     src/markdownrenderer.h
+    src/markdownview.cpp
+    src/markdownview.h
     src/gitfilesystemmodel.cpp
     src/gitfilesystemmodel.h
     data/resources.qrc
