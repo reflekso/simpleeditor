@@ -28,7 +28,9 @@ th { background: @panel@; }
 
 <p>SimpleEditor — лёгкий редактор кода и Markdown на Qt6. Всё поведение и внешний
 вид описываются в одном файле конфигурации в стиле <b>hyprland.conf</b>: обычные
-пары <code>ключ = значение</code> и строки <code>bind = ...</code> для горячих клавиш.</p>
+пары <code>ключ = значение</code> и строки <code>bind = ...</code> для горячих клавиш.
+Проводник поддерживает несколько рабочих папок (workspaces), а последний
+открытый workspace восстанавливается при следующем запуске.</p>
 
 <h2>1. Файл конфигурации</h2>
 <p>Редактор ищет конфиг в таком порядке:</p>
@@ -58,6 +60,8 @@ foreground = #d4d4d4
 # бинд: клавиши, действие
 bind = Ctrl+Shift+E, toggle-explorer
 bind = Ctrl+Shift+T, toggle-terminal
+bind = Ctrl+PgDown, workspace-next
+bind = Ctrl+PgUp, workspace-prev
 bind = Ctrl+1, view-raw
 bind = Ctrl+2, view-render</pre>
 
@@ -134,7 +138,8 @@ bind = Ctrl+2, view-render</pre>
 <td>Показывать терминал снизу при запуске.</td></tr>
 
 <tr><td><code>explorer-root</code></td><td>(домашняя папка)</td>
-<td>Начальная папка в дереве проекта. Пусто — домашняя папка.</td></tr>
+<td>Начальная папка дерева проекта — первый workspace, если
+<code>workspaces.json</code> ещё не создан. Пусто — домашняя папка.</td></tr>
 
 <tr><td><code>git-status</code></td><td>true</td>
 <td>Подсветка git-статусов файлов в проводнике. Требуется установленный
@@ -153,8 +158,9 @@ bind = Ctrl+2, view-render</pre>
 <tr><td><code>ui-font-size</code></td><td>13</td>
 <td>Размер шрифта интерфейса в пикселях.</td></tr>
 
-<tr><td><code>ui-radius</code></td><td>6</td>
-<td>Скругление углов кнопок, меню, выделения в дереве.</td></tr>
+<tr><td><code>ui-radius</code></td><td>10</td>
+<td>Скругление углов кнопок, меню, панелей, заголовков доков и выделения
+в дереве.</td></tr>
 
 <tr><td><code>ui-qss-file</code></td><td>(пусто)</td>
 <td>Свой QSS-файл вместо встроенной темы. Относительный путь ищется рядом с
@@ -169,7 +175,8 @@ bind = Ctrl+2, view-render</pre>
 <code>ui-theme</code>.</td></tr>
 
 <tr><td><code>markdown-font</code></td><td>sans-serif</td>
-<td>Шрифт отрендеренного Markdown.</td></tr>
+<td>Шрифт отрендеренного Markdown. Колонка текста центрируется по ширине
+окна с ограничением <code>markdown-max-width</code>.</td></tr>
 
 <tr><td><code>markdown-font-size</code></td><td>15</td>
 <td>Базовый размер текста в режиме рендера, px.</td></tr>
@@ -218,14 +225,39 @@ bind = Ctrl+2, view-render</pre>
 рядом с <code>editor.conf</code>.</td></tr>
 </table>
 
-<h2>4. Действия для биндов</h2>
+<h2>4. Workspaces</h2>
+<p>Проводник умеет работать с несколькими папками-проектами. Переключатель
+workspaces находится в заголовке проводника:</p>
+<ul>
+  <li><b>Выпадающий список</b> — активный workspace; выбор переключает дерево
+      проекта и рабочую папку терминала.</li>
+  <li><b>+</b> — открыть папку как новый workspace (то же, что
+      <b>File → Workspaces → Open Folder as Workspace…</b>).</li>
+  <li><b>…</b> — меню действий: переименовать, удалить, следующий/предыдущий
+      workspace.</li>
+</ul>
+<p>Те же действия доступны в меню <b>File → Workspaces</b>. Список рабочих папок
+и индекс активной хранятся в <code>workspaces.json</code> рядом с
+<code>editor.conf</code> (обычно <code>~/.config/simpleeditor/workspaces.json</code>).
+При следующем запуске открывается последний использованный workspace; если
+папка была удалена, выбирается первый существующий.</p>
+<p>Переключение — <code>Ctrl+PgDown</code> / <code>Ctrl+PgUp</code> или через
+список в заголовке проводника (в <code>editor.conf</code> можно писать и
+<code>Ctrl+PageDown</code> / <code>Ctrl+PageUp</code> — обе формы понимаются).
+Удалить можно любой workspace, кроме последнего.</p>
+
+<h2>5. Действия для биндов</h2>
 <p>Слева — имя действия для строки <code>bind</code>, справа — что оно делает.</p>
 <table>
 <tr><th>Действие</th><th>Описание</th></tr>
 <tr><td><code>new-file</code></td><td>Создать файл в выбранной папке проводника.</td></tr>
 <tr><td><code>new-folder</code></td><td>Создать папку в выбранной папке проводника.</td></tr>
 <tr><td><code>open-file</code></td><td>Открыть файл.</td></tr>
-<tr><td><code>open-folder</code></td><td>Открыть папку проекта.</td></tr>
+<tr><td><code>open-folder</code></td><td>Открыть папку как новый workspace.</td></tr>
+<tr><td><code>workspace-rename</code></td><td>Переименовать активный workspace.</td></tr>
+<tr><td><code>workspace-remove</code></td><td>Удалить активный workspace из списка.</td></tr>
+<tr><td><code>workspace-next</code></td><td>Переключиться на следующий workspace.</td></tr>
+<tr><td><code>workspace-prev</code></td><td>Переключиться на предыдущий workspace.</td></tr>
 <tr><td><code>save-file</code></td><td>Сохранить текущий файл.</td></tr>
 <tr><td><code>close-file</code></td><td>Закрыть файл (очистить редактор).</td></tr>
 <tr><td><code>close-folder</code></td><td>Скрыть дерево проекта.</td></tr>
@@ -240,14 +272,19 @@ bind = Ctrl+2, view-render</pre>
 <tr><td><code>quit</code></td><td>Выйти из программы.</td></tr>
 </table>
 
-<h2>5. Бинды по умолчанию</h2>
+<h2>6. Бинды по умолчанию</h2>
 <pre>bind = Ctrl+N, new-file
 bind = Ctrl+Shift+N, new-folder
 bind = Ctrl+O, open-file
+bind = Ctrl+Shift+O, open-folder
 bind = Ctrl+S, save-file
+bind = Ctrl+W, close-file
+bind = Ctrl+Shift+W, close-folder
 bind = Ctrl+Q, quit
 bind = Ctrl+Shift+E, toggle-explorer
 bind = Ctrl+Shift+T, toggle-terminal
+bind = Ctrl+PgDown, workspace-next
+bind = Ctrl+PgUp, workspace-prev
 bind = Ctrl+1, view-raw
 bind = Ctrl+2, view-render
 bind = F5, reload-config
@@ -257,17 +294,22 @@ bind = Esc, back-to-editor</pre>
 <code>Alt+F4</code>, <code>F1</code>, <code>Ctrl+1</code>. Можно задать
 несколько биндов для одного действия — просто повторите строку.</p>
 
-<h2>6. Два режима Markdown</h2>
+<h2>7. Два режима Markdown</h2>
 <ul>
   <li><b>Markdown (raw / ASCII)</b> — обычный текстовый редактор с подсветкой
       синтаксиса Markdown: заголовки, списки, ссылки, цитаты, выделение,
       inline-код и блоки кода. Здесь вы редактируете исходный Markdown.</li>
-  <li><b>Markdown (rendered)</b> — красивое отображение: заголовки, списки,
-      таблицы, цитаты, блоки кода, ссылки, жирный/курсив/зачёркнутый текст.
-      Редактирование выполняется в raw-режиме, затем переключитесь обратно.</li>
+  <li><b>Markdown (rendered)</b> — аккуратный рендер в духе GitHub: колонка
+      текста центрируется по ширине окна, заголовки H1–H6 (H1/H2 с
+      подчёркиванием), вложенные и нумерованные списки, списки задач
+      <code>- [x]</code>, таблицы с выравниванием колонок и чередованием фона,
+      цитаты с акцентной полосой, блоки кода с меткой языка и переносом строк,
+      inline-код, ссылки и автоссылки, изображения (локальные масштабируются
+      под ширину колонки), горизонтальные линии. Редактирование выполняется
+      в raw-режиме, затем переключитесь обратно (<code>Ctrl+2</code>).</li>
 </ul>
 
-<h2>7. Полный пример конфига</h2>
+<h2>8. Полный пример конфига</h2>
 <pre># внешний вид редактора
 font = JetBrains Mono
 font-size = 13
@@ -281,7 +323,7 @@ default-view = render
 ui-theme = dark
 ui-font =
 ui-font-size = 13
-ui-radius = 6
+ui-radius = 10
 ui-qss-file =
 
 # встроенный терминал
@@ -333,15 +375,15 @@ bind = F5, reload-config
 bind = F1, help
 bind = Esc, back-to-editor</pre>
 
-<h2>8. Пакет для Void Linux</h2>
+<h2>9. Пакет для Void Linux</h2>
 <p>Пакет собирается в каталоге проекта:</p>
-<pre>cd editor_project
+<pre>cd /путь/к/проекту
 ./package.sh</pre>
 <p>Готовый пакет <code>.xbps</code> и локальный репозиторий появятся в
 <code>dist/</code>. Установка:</p>
-<pre>sudo xbps-install -R /путь/к/editor_project/dist simpleeditor</pre>
+<pre>sudo xbps-install -R /путь/к/проекту/dist simpleeditor</pre>
 
-<h2>9. Встроенный терминал</h2>
+<h2>10. Встроенный терминал</h2>
 <p>Терминал находится <b>внутри окна</b> — это нижняя dock-панель. Он работает
 через настоящий PTY и эмуляцию терминала (библиотека QTermWidget), поэтому
 поддерживает цвета, стрелки, <code>Ctrl+C</code>, интерактивные программы вроде
@@ -352,14 +394,17 @@ terminal-font-size = 12
 terminal-background = #111111
 terminal-foreground = #e0e0e0
 terminal-history = 5000</pre>
-<p>Панель можно перетаскивать и менять её размер, как и дерево проекта.
-Показать/скрыть — <code>Ctrl+Shift+T</code>. Стартовая папка терминала —
-папка открытого файла или корень проводника.</p>
+<p>Панель можно перетаскивать и менять её размер, как и проводник: заголовок
+панели работает как ручка перетаскивания, а разделитель — для изменения
+размера. Кнопок закрытия и открепления у панелей нет, чтобы заголовки были
+чище; показать/скрыть панели можно через меню <b>View</b> или клавишами
+<code>Ctrl+Shift+T</code> (терминал) и <code>Ctrl+Shift+E</code> (проводник).
+Стартовая папка терминала — папка открытого файла или активный workspace.</p>
 <p>Встроить окно alacritty/kitty в Qt-приложение под Wayland нельзя: Wayland
 не предоставляет механизма встраивания чужих окон. Поэтому используется
 собственный настоящий терминал-виджет, а не внешняя программа.</p>
 
-<h2>10. Темы и оформление</h2>
+<h2>11. Темы и оформление</h2>
 <p>Весь интерфейс оформляется через QSS — аналог CSS для Qt. Встроенная тема
 <code>dark</code> задаёт цвета меню, панелей, дерева, статусбара, полос
 прокрутки и области документа.</p>
@@ -384,7 +429,7 @@ terminal-history = 5000</pre>
 а заголовки — компактнее. Ширина колонки и отступы регулируются
 <code>markdown-max-width</code> и <code>markdown-padding</code>.</p>
 
-<h2>11. Git и создание файлов в проводнике</h2>
+<h2>12. Git и создание файлов в проводнике</h2>
 <p>Если открытая папка находится внутри git-репозитория (и в системе есть
 <code>git</code>), проводник подсвечивает имена файлов по их состоянию —
 как в VS Code. Статус читается в фоне, поэтому интерфейс не подвисает;
@@ -408,13 +453,13 @@ terminal-history = 5000</pre>
 файл — рядом с ним). После создания файл сразу появляется в дереве, а git
 подсвечивает его как неотслеживаемый.</p>
 
-<h2>12. Ограничения</h2>
+<h2>13. Ограничения</h2>
 <p>Нет полноценной подсветки языков программирования внутри блоков кода:
 подсвечивается сама Markdown-разметка. Акцент сделан на лёгкость и
 полноценный Markdown-рендер. Внешний вид и поведение настраиваются одним
 конфигом.</p>
 
-<h2>13. Wayland</h2>
+<h2>14. Wayland</h2>
 <p>Приложение корректно работает под Wayland через Qt6 (плагин
 <code>wayland</code>). Задаётся стабильный <code>app_id</code>
 (<code>simpleeditor</code>), поэтому окно правильно сопоставляется с

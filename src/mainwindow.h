@@ -18,6 +18,9 @@
 class QTermWidget;
 class MarkdownHighlighter;
 class GitFileSystemModel;
+class QComboBox;
+class QToolButton;
+class QMenu;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -45,15 +48,26 @@ private slots:
     void reloadConfig();
     void backToEditor();
     void showAbout();
+    void renameWorkspace();
+    void removeWorkspace();
+    void nextWorkspace();
+    void previousWorkspace();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    struct Workspace {
+        QString name;
+        QString path;
+    };
+
     void loadConfig();
     void applyConfig();
     void setupActions();
     void applyBinds();
     void renderMarkdown();
-    QString markdownToHtml(const QString &md) const;
-    QString buildMarkdownHtml(const QString &md) const;
+    void applyRenderMargins();
     void showStatus(const QString &msg);
     QString selectedDirectory() const;
     void createFileIn(const QString &dir);
@@ -68,15 +82,34 @@ private:
     QString terminalSchemePath() const;
     QString terminalWorkingDirectory() const;
 
+    // Workspaces (a named list of project folders; persisted as JSON).
+    void loadWorkspaces();
+    void saveWorkspaces() const;
+    QString workspaceStatePath() const;
+    int indexOfWorkspacePath(const QString &path) const;
+    QString uniqueWorkspaceName(const QString &base, int ignoreIndex = -1) const;
+    void refreshWorkspaceUi();
+    void rebuildWorkspaceMenus();
+    void showWorkspaceMenu();
+    void switchWorkspace(int index, bool persist = true);
+    void applyWorkspaceToTerminal();
+    int addWorkspace(const QString &directory);
+
     // widgets
     QStackedWidget *stack;
     QPlainTextEdit *rawEdit;
     QTextBrowser *renderView;
     QTextBrowser *helpView;
     QDockWidget *explorerDock;
+    QWidget *explorerHeader;
+    QComboBox *workspaceCombo;
+    QToolButton *workspaceAddButton;
+    QToolButton *workspaceMenuButton;
     QTreeView *dirTree;
     GitFileSystemModel *dirModel;
     QDockWidget *terminalDock;
+    QWidget *terminalHeader;
+    QMenu *workspacesMenu = nullptr;
     QTermWidget *terminal = nullptr;
     MarkdownHighlighter *markdownHighlighter = nullptr;
 
@@ -111,6 +144,10 @@ private:
     QString explorerRoot;
     bool gitStatusEnabled;
     int gitRefreshInterval;
+
+    QList<Workspace> workspaces;
+    int activeWorkspace = -1;
+    bool updatingWorkspaceUi = false;
 
     QString uiThemeSetting;
     QString uiTheme;

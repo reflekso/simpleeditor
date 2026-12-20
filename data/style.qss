@@ -20,13 +20,13 @@ QWidget {
 QMenuBar {
     background: @panel@;
     border-bottom: 1px solid @border@;
-    padding: 3px 6px;
+    padding: 4px 8px;
     spacing: 2px;
 }
 
 QMenuBar::item {
     background: transparent;
-    padding: 6px 12px;
+    padding: 6px 13px;
     border-radius: @radius@;
 }
 
@@ -48,7 +48,7 @@ QMenu {
 
 QMenu::item {
     background: transparent;
-    padding: 7px 30px 7px 16px;
+    padding: 7px 30px 7px 14px;
     border-radius: @radius@;
 }
 
@@ -67,23 +67,33 @@ QMenu::separator {
     margin: 6px 10px;
 }
 
+QMenu::indicator {
+    width: 14px;
+    height: 14px;
+    margin-left: 4px;
+}
+
 QStatusBar {
     background: @panel@;
     color: @muted@;
     border-top: 1px solid @border@;
+    padding: 3px 10px;
 }
 
 QStatusBar::item {
     border: 0;
 }
 
+/* ---- Docks: custom headers, no close/float buttons ---- */
+
 QDockWidget {
     color: @fg@;
+    background: @panel@;
 }
 
 QDockWidget::title {
     background: @panel@;
-    padding: 7px 10px;
+    padding: 8px 12px;
     border-bottom: 1px solid @border@;
 }
 
@@ -92,26 +102,117 @@ QDockWidget::float-button {
     background: transparent;
     border: 0;
     padding: 2px;
+    width: 0;
+    height: 0;
+    image: none;
 }
 
 QDockWidget::close-button:hover,
 QDockWidget::float-button:hover {
-    background: @panel_alt@;
-    border-radius: 4px;
+    background: transparent;
 }
+
+QWidget#dockHeader {
+    background: @panel@;
+    border-bottom: 1px solid @border@;
+    border-top-left-radius: @radius@;
+    border-top-right-radius: @radius@;
+}
+
+QLabel#dockTitle {
+    color: @muted@;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QComboBox#workspaceCombo {
+    background: @panel_alt@;
+    color: @fg@;
+    border: 1px solid transparent;
+    border-radius: @radius@;
+    padding: 4px 26px 4px 10px;
+    min-height: 22px;
+}
+
+QComboBox#workspaceCombo:hover {
+    border-color: @border@;
+}
+
+QComboBox#workspaceCombo:focus {
+    border-color: @accent@;
+}
+
+QComboBox#workspaceCombo::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    border: 0;
+    width: 24px;
+    background: transparent;
+}
+
+QComboBox#workspaceCombo::down-arrow {
+    image: url(:/chevron-down.png);
+    width: 10px;
+    height: 10px;
+}
+
+QComboBox QAbstractItemView {
+    background: @panel@;
+    color: @fg@;
+    border: 1px solid @border@;
+    border-radius: @radius@;
+    outline: 0;
+    padding: 4px;
+    selection-background-color: @accent@;
+    selection-color: @accent_fg@;
+}
+
+QComboBox QAbstractItemView::item {
+    padding: 6px 10px;
+    border-radius: 6px;
+    min-height: 22px;
+}
+
+QToolButton#dockButton {
+    background: transparent;
+    color: @muted@;
+    border: 0;
+    border-radius: 8px;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 600;
+    min-width: 26px;
+    max-width: 26px;
+    min-height: 26px;
+    max-height: 26px;
+}
+
+QToolButton#dockButton:hover {
+    background: @panel_alt@;
+    color: @fg@;
+}
+
+QToolButton#dockButton:pressed {
+    background: @selection@;
+    color: @fg@;
+}
+
+/* ---- Explorer tree ---- */
 
 QTreeView {
     background: @panel@;
     alternate-background-color: @panel_alt@;
     color: @fg@;
     border: 0;
-    padding: 4px;
+    outline: 0;
+    padding: 6px;
     show-decoration-selected: 1;
 }
 
 QTreeView::item {
-    padding: 4px;
-    border-radius: 4px;
+    padding: 5px 6px;
+    margin: 1px 2px;
+    border-radius: 6px;
 }
 
 QTreeView::item:hover {
@@ -127,13 +228,15 @@ QTreeView::branch {
     background: transparent;
 }
 
+/* ---- Editor and Markdown views ---- */
+
 QPlainTextEdit#editor {
     background: @editor_bg@;
     color: @editor_fg@;
     font-family: "@editor_font@";
     font-size: @editor_font_size@px;
     border: 0;
-    padding: 8px 10px;
+    padding: 12px 16px;
     selection-background-color: @selection@;
     selection-color: @fg@;
 }
@@ -142,23 +245,29 @@ QTextBrowser#markdownView {
     background: @md_bg@;
     color: @md_fg@;
     border: 0;
+    selection-background-color: @selection@;
+    selection-color: @md_fg@;
 }
 
 QTextBrowser#helpView {
     background: @md_bg@;
     color: @md_fg@;
     border: 0;
+    selection-background-color: @selection@;
+    selection-color: @md_fg@;
 }
+
+/* ---- Scrollbars ---- */
 
 QScrollBar:vertical {
     background: transparent;
-    width: 11px;
+    width: 10px;
     margin: 2px;
 }
 
 QScrollBar::handle:vertical {
     background: @border@;
-    min-height: 28px;
+    min-height: 30px;
     border-radius: 4px;
 }
 
@@ -178,13 +287,13 @@ QScrollBar::sub-page:vertical {
 
 QScrollBar:horizontal {
     background: transparent;
-    height: 11px;
+    height: 10px;
     margin: 2px;
 }
 
 QScrollBar::handle:horizontal {
     background: @border@;
-    min-width: 28px;
+    min-width: 30px;
     border-radius: 4px;
 }
 
@@ -202,8 +311,24 @@ QScrollBar::sub-page:horizontal {
     background: transparent;
 }
 
-QSplitter::handle {
+QAbstractScrollArea::corner {
+    background: transparent;
+}
+
+/* ---- Splitters and dock separators ---- */
+
+QMainWindow::separator {
     background: @border@;
+    width: 1px;
+    height: 1px;
+}
+
+QMainWindow::separator:hover {
+    background: @accent@;
+}
+
+QSplitter::handle {
+    background: transparent;
 }
 
 QSplitter::handle:hover {
@@ -211,11 +336,27 @@ QSplitter::handle:hover {
 }
 
 QSplitter::handle:horizontal {
-    width: 3px;
+    width: 4px;
 }
 
 QSplitter::handle:vertical {
-    height: 3px;
+    height: 4px;
+}
+
+/* ---- Inputs, buttons, dialogs ---- */
+
+QLineEdit {
+    background: @panel_alt@;
+    color: @fg@;
+    border: 1px solid @border@;
+    border-radius: @radius@;
+    padding: 7px 10px;
+    selection-background-color: @selection@;
+    selection-color: @fg@;
+}
+
+QLineEdit:focus {
+    border-color: @accent@;
 }
 
 QPushButton {
@@ -243,8 +384,8 @@ QToolTip {
     background: @panel@;
     color: @fg@;
     border: 1px solid @border@;
-    padding: 5px 8px;
-    border-radius: 4px;
+    padding: 6px 9px;
+    border-radius: 6px;
 }
 
 QMessageBox {

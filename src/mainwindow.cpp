@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "help.h"
 #include "markdownhighlighter.h"
+#include "markdownrenderer.h"
 #include "gitfilesystemmodel.h"
 
 #include <QApplication>
@@ -34,11 +35,22 @@
 #include <QScreen>
 #include <QColor>
 #include <QFileIconProvider>
+#include <QComboBox>
+#include <QToolButton>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QEvent>
+#include <QTextDocument>
+#include <QTextFrame>
+#include <QUrl>
 #include <qtermwidget.h>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     cfg.load();
     loadConfig();
+    loadWorkspaces();
 
     // ---- Central editor / rendered view ----
     rawEdit = new QPlainTextEdit(this);
@@ -52,6 +64,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     renderView = new QTextBrowser(this);
     renderView->setObjectName("markdownView");
     renderView->setOpenExternalLinks(true);
+    renderView->setFrameShape(QFrame::NoFrame);
+    renderView->viewport()->installEventFilter(this);
     helpView = new QTextBrowser(this);
     helpView->setObjectName("helpView");
     helpView->setOpenExternalLinks(true);
@@ -63,7 +77,43 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     // ---- Explorer dock (left) ----
     explorerDock = new QDockWidget("Explorer", this);
+    explorerDock->setObjectName("explorerDock");
     explorerDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    explorerDock->setFeatures(QDockWidget::DockWidgetMovable);
+
+    // Custom rounded header with the workspace switcher; no close/float buttons.
+    explorerHeader = new QWidget(explorerDock);
+    explorerHeader->setObjectName("dockHeader");
+    {
+        auto *lay = new QHBoxLayout(explorerHeader);
+        lay->setContentsMargins(8, 6, 8, 6);
+        lay->setSpacing(4);
+
+        workspaceCombo = new QComboBox(explorerHeader);
+        workspaceCombo->setObjectName("workspaceCombo");
+        workspaceCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        workspaceCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        workspaceCombo->setMinimumContentsLength(10);
+
+        workspaceAddButton = new QToolButton(explorerHeader);
+        workspaceAddButton->setObjectName("dockButton");
+        workspaceAddButton->setText("+");
+        workspaceAddButton->setToolTip("Open folder as workspace (Ctrl+Shift+O)");
+        workspaceAddButton->setCursor(Qt::PointingHandCursor);
+
+        workspaceMenuButton = new QToolButton(explorerHeader);
+        workspaceMenuButton->setObjectName("dockButton");
+        workspaceMenuButton->setText(QString::fromUtf8("\u2026"));
+        workspaceMenuButton->setToolTip("Workspace actions");
+        workspaceMenuButton->setCursor(Qt::PointingHandCursor);
+
+        lay->addWidget(workspaceCombo, 1);
+        lay->addWidget(workspaceAddButton);
+        lay->addWidget(workspaceMenuButton);
+    }
+    explorerDock->setTitleBarWidget(explorerHeader);
+    explorerHeader->setToolTip("Switch workspace");
+
     dirModel = new GitFileSystemModel(this);
     dirModel->setRootPath(explorerRoot);
     dirTree = new QTreeView(explorerDock);
@@ -94,7 +144,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     // ---- Terminal dock (bottom, embedded terminal widget) ----
     terminalDock = new QDockWidget("Terminal", this);
+    terminalDock->setObjectName("terminalDock");
     terminalDock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::TopDockWidgetArea);
+    terminalDock->setFeatures(QDockWidget::DockWidgetMovable);
+    terminalHeader = new QWidget(terminalDock);
+    terminalHeader->setObjectName("dockHeader");
+    {
+        auto *lay = new QHBoxLayout(terminalHeader);
+        lay->setContentsMargins(12, 6, 10, 7);
+        lay->setSpacing(6);
+        auto *title = new QLabel("TERMINAL", terminalHeader);
+        title->setObjectName("dockTitle");
+        lay->addWidget(title);
+        lay->addStretch(1);
+    }
+    terminalDock->setTitleBarWidget(terminalHeader);
     terminal = new QTermWidget(0, this);
     terminal->setTerminalSizeHint(false);
     terminal->setScrollBarPosition(QTermWidgetInterface::ScrollBarRight);
@@ -112,6 +176,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     fileMenu->addSeparator();
     fileMenu->addAction(actions["open-file"]);
     fileMenu->addAction(actions["open-folder"]);
+    workspacesMenu = fileMenu->addMenu("Workspaces");
     fileMenu->addAction(actions["save-file"]);
     fileMenu->addSeparator();
     fileMenu->addAction(actions["close-file"]);
@@ -166,9 +231,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             openPath(dirModel->filePath(idx));
     });
 
+    connect(workspaceCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int idx) {
+                if (!updatingWorkspaceUi && idx >= 0)
+                    switchWorkspace(idx);
+            });
+    connect(workspaceAddButton, &QToolButton::clicked, this, &MainWindow::openFolder);
+    connect(workspaceMenuButton, &QToolButton::clicked, this,
+            &MainWindow::showWorkspaceMenu);
+
     // ---- Apply config ----
     applyConfig();
     applyBinds();
+    refreshWorkspaceUi();
 
     if (showTerminalOnStart)
         QTimer::singleShot(250, this, &MainWindow::toggleTerminal);
@@ -227,7 +302,7 @@ void MainWindow::loadConfig() {
     uiFontSize = cfg.getInt("ui-font-size", 13);
     if (uiFontSize < 8)
         uiFontSize = 8;
-    uiRadius = cfg.getInt("ui-radius", 6);
+    uiRadius = cfg.getInt("ui-radius", 10);
     if (uiRadius < 0)
         uiRadius = 0;
     uiBgSetting = cfg.getString("ui-background", QString()).trimmed();
@@ -462,7 +537,11 @@ void MainWindow::setupActions() {
     add("new-file", "New File", &MainWindow::newFile);
     add("new-folder", "New Folder", &MainWindow::newFolder);
     add("open-file", "Open File", &MainWindow::openFile);
-    add("open-folder", "Open Folder", &MainWindow::openFolder);
+    add("open-folder", "Open Folder as Workspace...", &MainWindow::openFolder);
+    add("workspace-rename", "Rename Workspace...", &MainWindow::renameWorkspace);
+    add("workspace-remove", "Remove Workspace", &MainWindow::removeWorkspace);
+    add("workspace-next", "Next Workspace", &MainWindow::nextWorkspace);
+    add("workspace-prev", "Previous Workspace", &MainWindow::previousWorkspace);
     add("save-file", "Save", &MainWindow::saveFile);
     add("close-file", "Close File", &MainWindow::closeFile);
     add("close-folder", "Close Folder", &MainWindow::closeFolder);
@@ -500,6 +579,8 @@ void MainWindow::applyBinds() {
     def("quit", "Ctrl+Q");
     def("toggle-explorer", "Ctrl+Shift+E");
     def("toggle-terminal", "Ctrl+Shift+T");
+    def("workspace-next", "Ctrl+PgDown");
+    def("workspace-prev", "Ctrl+PgUp");
     def("view-raw", "Ctrl+1");
     def("view-render", "Ctrl+2");
     def("reload-config", "F5");
@@ -510,8 +591,15 @@ void MainWindow::applyBinds() {
     QHash<QString, QList<QKeySequence>> userBinds;
     const QList<Bind> list = cfg.binds();
     for (const Bind &b : list) {
-        QKeySequence seq(b.keys);
-        if (!seq.isEmpty())
+        // Accept both Qt's native "PgDown/PgUp" and the common
+        // "PageDown/PageUp" spelling in config files.
+        QString keys = b.keys;
+        keys.replace("Page_Down", "PgDown", Qt::CaseInsensitive);
+        keys.replace("Page_Up", "PgUp", Qt::CaseInsensitive);
+        keys.replace("PageDown", "PgDown", Qt::CaseInsensitive);
+        keys.replace("PageUp", "PgUp", Qt::CaseInsensitive);
+        QKeySequence seq(keys);
+        if (!seq.isEmpty() && seq[0].key() != Qt::Key_unknown)
             userBinds[b.action] << seq;
     }
     for (auto it = userBinds.constBegin(); it != userBinds.constEnd(); ++it)
@@ -667,27 +755,20 @@ void MainWindow::closeFile() {
 }
 
 void MainWindow::openFolder() {
-    QString dir = QFileDialog::getExistingDirectory(this, "Open Folder", explorerRoot);
+    QString start = explorerRoot;
+    if (!QFileInfo(start).isDir())
+        start = QDir::homePath();
+    const QString dir = QFileDialog::getExistingDirectory(
+        this, "Open Folder as Workspace", start);
     if (dir.isEmpty())
         return;
-    explorerRoot = dir;
-    dirModel->setRootPath(dir);
-    dirTree->setRootIndex(dirModel->index(dir));
-    if (gitStatusEnabled)
-        dirModel->setRepository(dir);
-    else
-        dirModel->setRepository(QString());
-    explorerDock->setVisible(true);
-    if (terminal && terminalStarted &&
-        terminal->getForegroundProcessId() == terminal->getShellPID())
-        terminal->changeDir(dir);
-    showStatus("Folder opened: " + dir);
+    addWorkspace(dir);
 }
 
 void MainWindow::closeFolder() {
     explorerDock->setVisible(false);
     dirModel->setRepository(QString());
-    showStatus("Folder closed");
+    showStatus("Explorer hidden");
 }
 
 void MainWindow::toggleExplorer() {
@@ -699,6 +780,324 @@ void MainWindow::toggleExplorer() {
         if (gitStatusEnabled)
             dirModel->setRepository(explorerRoot);
     }
+}
+
+// ------------------------------------------------------------ workspaces ----
+
+QString MainWindow::workspaceStatePath() const {
+    QString base;
+    if (!cfg.filePath().isEmpty())
+        base = QFileInfo(cfg.filePath()).absolutePath();
+    if (base.isEmpty())
+        base = QDir::homePath() + "/.config/simpleeditor";
+    return QDir(base).filePath("workspaces.json");
+}
+
+void MainWindow::loadWorkspaces() {
+    workspaces.clear();
+    activeWorkspace = -1;
+
+    QFile f(workspaceStatePath());
+    if (f.open(QIODevice::ReadOnly)) {
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
+        if (err.error == QJsonParseError::NoError && doc.isObject()) {
+            const QJsonObject root = doc.object();
+            const QJsonArray arr = root.value("workspaces").toArray();
+            for (const QJsonValue &v : arr) {
+                const QJsonObject o = v.toObject();
+                QString path = o.value("path").toString().trimmed();
+                if (path.isEmpty())
+                    continue;
+                path = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+                QString name = o.value("name").toString().trimmed();
+                if (name.isEmpty()) {
+                    name = QFileInfo(path).fileName();
+                    if (name.isEmpty())
+                        name = path;
+                }
+                workspaces.append({name, path});
+            }
+            activeWorkspace = root.value("active").toInt(-1);
+        }
+    }
+
+    if (workspaces.isEmpty()) {
+        QString path = explorerRoot;
+        if (path.isEmpty())
+            path = QDir::homePath();
+        path = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+        QString name = (path == QDir::homePath())
+                           ? QString("Home")
+                           : QFileInfo(path).fileName();
+        if (name.isEmpty())
+            name = path;
+        workspaces.append({name, path});
+        activeWorkspace = 0;
+        saveWorkspaces();
+    } else if (activeWorkspace < 0 || activeWorkspace >= workspaces.size()) {
+        activeWorkspace = 0;
+    }
+
+    // If the remembered workspace no longer exists, prefer one that does.
+    if (!QFileInfo(workspaces.at(activeWorkspace).path).isDir()) {
+        for (int i = 0; i < workspaces.size(); ++i) {
+            if (QFileInfo(workspaces.at(i).path).isDir()) {
+                activeWorkspace = i;
+                break;
+            }
+        }
+    }
+    explorerRoot = workspaces.at(activeWorkspace).path;
+}
+
+void MainWindow::saveWorkspaces() const {
+    QJsonArray arr;
+    for (const Workspace &ws : workspaces) {
+        QJsonObject o;
+        o.insert("name", ws.name);
+        o.insert("path", ws.path);
+        arr.append(o);
+    }
+    QJsonObject root;
+    root.insert("active", activeWorkspace);
+    root.insert("workspaces", arr);
+
+    const QString file = workspaceStatePath();
+    QDir().mkpath(QFileInfo(file).absolutePath());
+    QSaveFile f(file);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+        f.commit();
+    }
+}
+
+int MainWindow::indexOfWorkspacePath(const QString &path) const {
+    const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    for (int i = 0; i < workspaces.size(); ++i) {
+        if (workspaces.at(i).path == clean)
+            return i;
+    }
+    return -1;
+}
+
+QString MainWindow::uniqueWorkspaceName(const QString &base,
+                                        int ignoreIndex) const {
+    QString root = base.trimmed();
+    if (root.isEmpty())
+        root = "Workspace";
+    QString candidate = root;
+    int n = 2;
+    for (;;) {
+        bool taken = false;
+        for (int i = 0; i < workspaces.size(); ++i) {
+            if (i != ignoreIndex && workspaces.at(i).name == candidate) {
+                taken = true;
+                break;
+            }
+        }
+        if (!taken)
+            return candidate;
+        candidate = QString("%1 (%2)").arg(root).arg(n++);
+    }
+}
+
+int MainWindow::addWorkspace(const QString &directory) {
+    QString path = directory.trimmed();
+    if (path.isEmpty())
+        return -1;
+    path = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    if (!QFileInfo(path).isDir()) {
+        showStatus("Folder not found: " + path);
+        return -1;
+    }
+
+    const int existing = indexOfWorkspacePath(path);
+    if (existing >= 0) {
+        switchWorkspace(existing);
+        return existing;
+    }
+
+    QString baseName = QFileInfo(path).fileName();
+    if (baseName.isEmpty())
+        baseName = path;
+    workspaces.append({uniqueWorkspaceName(baseName), path});
+    const int idx = workspaces.size() - 1;
+    refreshWorkspaceUi();
+    switchWorkspace(idx);
+    return idx;
+}
+
+void MainWindow::switchWorkspace(int index, bool persist) {
+    if (index < 0 || index >= workspaces.size())
+        return;
+
+    activeWorkspace = index;
+    const Workspace ws = workspaces.at(index);
+    explorerRoot = ws.path;
+    const bool exists = QFileInfo(ws.path).isDir();
+
+    updatingWorkspaceUi = true;
+    if (workspaceCombo) {
+        if (index < workspaceCombo->count())
+            workspaceCombo->setCurrentIndex(index);
+        workspaceCombo->setToolTip(ws.name + "\n" + ws.path);
+    }
+    updatingWorkspaceUi = false;
+
+    if (dirModel) {
+        dirModel->setRootPath(ws.path);
+        if (dirTree)
+            dirTree->setRootIndex(dirModel->index(ws.path));
+        if (gitStatusEnabled)
+            dirModel->setRepository(ws.path);
+        else
+            dirModel->setRepository(QString());
+        if (explorerDock)
+            explorerDock->setVisible(true);
+    }
+    applyWorkspaceToTerminal();
+    rebuildWorkspaceMenus();
+    if (persist)
+        saveWorkspaces();
+
+    if (!exists)
+        showStatus("Workspace folder not found: " + ws.path);
+    else
+        showStatus("Workspace: " + ws.name + " — " + ws.path);
+}
+
+void MainWindow::applyWorkspaceToTerminal() {
+    if (!terminal || !terminalStarted)
+        return;
+    if (terminal->getShellPID() > 0 &&
+        terminal->getForegroundProcessId() == terminal->getShellPID()) {
+        if (QFileInfo(explorerRoot).isDir())
+            terminal->changeDir(explorerRoot);
+    }
+}
+
+void MainWindow::refreshWorkspaceUi() {
+    if (!workspaceCombo)
+        return;
+    updatingWorkspaceUi = true;
+    workspaceCombo->clear();
+    for (int i = 0; i < workspaces.size(); ++i) {
+        const Workspace &ws = workspaces.at(i);
+        workspaceCombo->addItem(ws.name, ws.path);
+        workspaceCombo->setItemData(i, ws.path, Qt::ToolTipRole);
+    }
+    if (activeWorkspace >= 0 && activeWorkspace < workspaces.size()) {
+        workspaceCombo->setCurrentIndex(activeWorkspace);
+        const Workspace &ws = workspaces.at(activeWorkspace);
+        workspaceCombo->setToolTip(ws.name + "\n" + ws.path);
+    }
+    updatingWorkspaceUi = false;
+    rebuildWorkspaceMenus();
+}
+
+void MainWindow::rebuildWorkspaceMenus() {
+    if (!workspacesMenu)
+        return;
+    workspacesMenu->clear();
+    for (int i = 0; i < workspaces.size(); ++i) {
+        const Workspace &ws = workspaces.at(i);
+        QAction *a = workspacesMenu->addAction(ws.name);
+        a->setCheckable(true);
+        a->setChecked(i == activeWorkspace);
+        a->setToolTip(ws.path);
+        connect(a, &QAction::triggered, this, [this, i]() {
+            switchWorkspace(i);
+        });
+    }
+    workspacesMenu->addSeparator();
+    if (actions.contains("open-folder"))
+        workspacesMenu->addAction(actions["open-folder"]);
+    if (actions.contains("workspace-rename"))
+        workspacesMenu->addAction(actions["workspace-rename"]);
+    if (actions.contains("workspace-remove"))
+        workspacesMenu->addAction(actions["workspace-remove"]);
+    workspacesMenu->addSeparator();
+    if (actions.contains("workspace-next"))
+        workspacesMenu->addAction(actions["workspace-next"]);
+    if (actions.contains("workspace-prev"))
+        workspacesMenu->addAction(actions["workspace-prev"]);
+}
+
+void MainWindow::showWorkspaceMenu() {
+    if (!workspaceMenuButton)
+        return;
+    QMenu menu(this);
+    for (int i = 0; i < workspaces.size(); ++i) {
+        const Workspace &ws = workspaces.at(i);
+        QAction *a = menu.addAction(ws.name);
+        a->setCheckable(true);
+        a->setChecked(i == activeWorkspace);
+        a->setToolTip(ws.path);
+        connect(a, &QAction::triggered, this, [this, i]() {
+            switchWorkspace(i);
+        });
+    }
+    menu.addSeparator();
+    if (actions.contains("open-folder"))
+        menu.addAction(actions["open-folder"]);
+    if (actions.contains("workspace-rename"))
+        menu.addAction(actions["workspace-rename"]);
+    if (actions.contains("workspace-remove"))
+        menu.addAction(actions["workspace-remove"]);
+    menu.addSeparator();
+    if (actions.contains("workspace-next"))
+        menu.addAction(actions["workspace-next"]);
+    if (actions.contains("workspace-prev"))
+        menu.addAction(actions["workspace-prev"]);
+    menu.exec(workspaceMenuButton->mapToGlobal(
+        QPoint(0, workspaceMenuButton->height() + 2)));
+}
+
+void MainWindow::renameWorkspace() {
+    if (activeWorkspace < 0 || activeWorkspace >= workspaces.size())
+        return;
+    bool ok = false;
+    QString name = QInputDialog::getText(
+        this, "Rename Workspace", "Workspace name:", QLineEdit::Normal,
+        workspaces.at(activeWorkspace).name, &ok);
+    name = name.trimmed();
+    if (!ok || name.isEmpty())
+        return;
+    if (name == workspaces.at(activeWorkspace).name)
+        return;
+    workspaces[activeWorkspace].name = uniqueWorkspaceName(name, activeWorkspace);
+    saveWorkspaces();
+    refreshWorkspaceUi();
+    showStatus("Workspace renamed: " + workspaces.at(activeWorkspace).name);
+}
+
+void MainWindow::nextWorkspace() {
+    if (workspaces.size() < 2)
+        return;
+    switchWorkspace((activeWorkspace + 1) % workspaces.size());
+}
+
+void MainWindow::previousWorkspace() {
+    if (workspaces.size() < 2)
+        return;
+    switchWorkspace((activeWorkspace - 1 + workspaces.size()) % workspaces.size());
+}
+
+void MainWindow::removeWorkspace() {
+    if (activeWorkspace < 0 || activeWorkspace >= workspaces.size())
+        return;
+    const QString removed = workspaces.at(activeWorkspace).name;
+    workspaces.removeAt(activeWorkspace);
+    if (workspaces.isEmpty()) {
+        workspaces.append({"Home", QDir::homePath()});
+        activeWorkspace = 0;
+    } else {
+        activeWorkspace = qMin(activeWorkspace, workspaces.size() - 1);
+    }
+    refreshWorkspaceUi();
+    switchWorkspace(activeWorkspace, true);
+    showStatus("Workspace removed: " + removed);
 }
 
 void MainWindow::toggleTerminal() {
@@ -761,10 +1160,17 @@ void MainWindow::openConfigFile() {
 }
 
 void MainWindow::reloadConfig() {
+    const QString activeRoot =
+        (activeWorkspace >= 0 && activeWorkspace < workspaces.size())
+            ? workspaces.at(activeWorkspace).path
+            : explorerRoot;
     cfg.load();
     loadConfig();
+    if (!activeRoot.isEmpty())
+        explorerRoot = activeRoot;
     applyConfig();
     applyBinds();
+    refreshWorkspaceUi();
 
     dirModel->setRootPath(explorerRoot);
     dirTree->setRootIndex(dirModel->index(explorerRoot));
@@ -783,7 +1189,7 @@ void MainWindow::reloadConfig() {
 
 void MainWindow::showAbout() {
     QMessageBox::about(this, "About SimpleEditor",
-                       "<h3>SimpleEditor</h3>"
+                       "<h3>SimpleEditor " + QApplication::applicationVersion() + "</h3>"
                        "<p>A lightweight, fully configurable Qt6 Markdown/code editor.</p>"
                        "<p>Configuration: <code>" + cfg.filePath() + "</code></p>");
 }
@@ -874,256 +1280,82 @@ QString MainWindow::terminalWorkingDirectory() const {
     return QDir::homePath();
 }
 
-QString MainWindow::markdownToHtml(const QString &md) const {
-    auto escape = [](QString t) {
-        t.replace("&", "&amp;");
-        t.replace("<", "&lt;");
-        t.replace(">", "&gt;");
-        return t;
-    };
-    auto inlineFmt = [](QString t) {
-        t.replace(QRegularExpression("`([^`]+)`"), "<code>\\1</code>");
-        t.replace(QRegularExpression("\\*\\*([^*]+)\\*\\*"), "<b>\\1</b>");
-        t.replace(QRegularExpression("__([^_]+)__"), "<b>\\1</b>");
-        t.replace(QRegularExpression("~~([^~]+)~~"), "<s>\\1</s>");
-        t.replace(QRegularExpression("\\*([^*]+)\\*"), "<i>\\1</i>");
-        t.replace(QRegularExpression("_([^_]+)_"), "<i>\\1</i>");
-        t.replace(QRegularExpression("\\[([^\\]]+)\\]\\(([^)]+)\\)"),
-                  "<a href=\"\\2\">\\1</a>");
-        return t;
-    };
+void MainWindow::renderMarkdown() {
+    MarkdownRenderOptions o;
+    o.fontFamily = markdownFontFamily;
+    o.fontSize = markdownFontSize;
+    o.lineHeight = markdownLineHeight;
+    o.maxWidth = markdownMaxWidth;
+    o.padding = markdownPadding;
+    o.h1Scale = markdownH1Scale;
+    o.h2Scale = markdownH2Scale;
+    o.h3Scale = markdownH3Scale;
 
-    QStringList lines = md.split('\n');
-    QString out;
-    bool inCode = false;
-    QString codeBuf;
-    QStringList para, listBuf, quoteBuf;
-    QString listType;
+    o.background = mdBg;
+    o.foreground = mdFg;
+    o.panel = mdPanel;
+    o.border = mdBorder;
+    o.codeBackground = mdCode;
+    o.accent = mdAccent;
+    o.muted = mdBg.lightness() < 128 ? mdFg.darker(135) : mdFg.lighter(155);
 
-    auto flushPara = [&]() {
-        if (!para.isEmpty()) {
-            out += "<p>" + para.join("<br>") + "</p>\n";
-            para.clear();
-        }
-    };
-    auto flushList = [&]() {
-        if (!listBuf.isEmpty()) {
-            out += "<" + listType + ">\n";
-            for (const QString &item : listBuf)
-                out += "<li>" + item + "</li>\n";
-            out += "</" + listType + ">\n";
-            listBuf.clear();
-            listType.clear();
-        }
-    };
-    auto flushQuote = [&]() {
-        if (!quoteBuf.isEmpty()) {
-            out += "<blockquote>" + quoteBuf.join("<br>") + "</blockquote>\n";
-            quoteBuf.clear();
-        }
-    };
-    auto flushAll = [&]() { flushPara(); flushList(); flushQuote(); };
-
-    auto isTableSep = [](const QString &l) {
-        QString t = l.trimmed();
-        if (!t.contains('|')) return false;
-        t.remove('|').remove('-').remove(':').remove(' ');
-        return t.isEmpty() && l.contains('-');
-    };
-    auto splitRow = [](const QString &l) {
-        QString t = l.trimmed();
-        if (t.startsWith('|')) t = t.mid(1);
-        if (t.endsWith('|')) t.chop(1);
-        QStringList cells = t.split('|');
-        for (QString &c : cells) c = c.trimmed();
-        return cells;
-    };
-
-    for (int i = 0; i < lines.size(); ++i) {
-        const QString &line = lines[i];
-
-        if (line.trimmed().startsWith("```")) {
-            if (!inCode) {
-                flushAll();
-                inCode = true;
-                codeBuf.clear();
-            } else {
-                out += "<pre><code>" + escape(codeBuf) + "</code></pre>\n";
-                inCode = false;
-            }
-            continue;
-        }
-        if (inCode) {
-            codeBuf += line + "\n";
-            continue;
-        }
-
-        if (line.trimmed().isEmpty()) {
-            flushAll();
-            continue;
-        }
-
-        // Table
-        if (line.contains('|') && i + 1 < lines.size() && isTableSep(lines[i + 1])) {
-            flushAll();
-            QStringList header = splitRow(line);
-            out += "<table>\n<thead><tr>";
-            for (const QString &c : header)
-                out += "<th>" + inlineFmt(escape(c)) + "</th>";
-            out += "</tr></thead>\n<tbody>\n";
-            i += 2;
-            while (i < lines.size() && lines[i].contains('|') &&
-                   !lines[i].trimmed().isEmpty()) {
-                QStringList row = splitRow(lines[i]);
-                out += "<tr>";
-                for (const QString &c : row)
-                    out += "<td>" + inlineFmt(escape(c)) + "</td>";
-                out += "</tr>\n";
-                ++i;
-            }
-            out += "</tbody></table>\n";
-            --i;
-            continue;
-        }
-
-        // Heading
-        QRegularExpression reH("^(#{1,6})\\s+(.*)$");
-        QRegularExpressionMatch m = reH.match(line);
-        if (m.hasMatch()) {
-            flushAll();
-            int lvl = m.captured(1).length();
-            out += QString("<h%1>%2</h%1>\n")
-                       .arg(lvl)
-                       .arg(inlineFmt(escape(m.captured(2))));
-            continue;
-        }
-
-        // Horizontal rule
-        if (QRegularExpression("^(---+|\\*\\*\\*+|___+)$")
-                .match(line.trimmed()).hasMatch()) {
-            flushAll();
-            out += "<hr/>\n";
-            continue;
-        }
-
-        // Blockquote
-        if (line.startsWith(">")) {
-            flushPara();
-            flushList();
-            QString q = line.mid(1);
-            if (q.startsWith(' ')) q = q.mid(1);
-            quoteBuf << inlineFmt(escape(q));
-            continue;
-        }
-
-        // Unordered list
-        m = QRegularExpression("^\\s*[-*+]\\s+(.*)$").match(line);
-        if (m.hasMatch()) {
-            flushPara();
-            flushQuote();
-            if (listType != "ul") { flushList(); listType = "ul"; }
-            listBuf << inlineFmt(escape(m.captured(1)));
-            continue;
-        }
-
-        // Ordered list
-        m = QRegularExpression("^\\s*\\d+[.)]\\s+(.*)$").match(line);
-        if (m.hasMatch()) {
-            flushPara();
-            flushQuote();
-            if (listType != "ol") { flushList(); listType = "ol"; }
-            listBuf << inlineFmt(escape(m.captured(1)));
-            continue;
-        }
-
-        // Paragraph
-        flushList();
-        flushQuote();
-        para << inlineFmt(escape(line));
-    }
-
-    flushAll();
-    if (inCode)
-        out += "<pre><code>" + escape(codeBuf) + "</code></pre>\n";
-    return out;
-}
-
-QString MainWindow::buildMarkdownHtml(const QString &md) const {
-    QString body = markdownToHtml(md);
-
-    QString extraCss;
     if (!markdownCssFile.isEmpty()) {
         QFile cssFile(markdownCssFile);
         if (!cssFile.open(QFile::ReadOnly | QFile::Text)) {
-            QString base = QFileInfo(cfg.filePath()).absolutePath();
+            const QString base = QFileInfo(cfg.filePath()).absolutePath();
             cssFile.setFileName(QDir(base).filePath(markdownCssFile));
             if (!cssFile.open(QFile::ReadOnly | QFile::Text))
                 cssFile.close();
         }
         if (cssFile.isOpen()) {
-            extraCss = QString::fromUtf8(cssFile.readAll());
+            o.extraCss = QString::fromUtf8(cssFile.readAll());
             cssFile.close();
         }
     }
 
-    const QString bg = mdBg.name();
-    const QString fg = mdFg.name();
-    const QString panel = mdPanel.name();
-    const QString border = mdBorder.name();
-    const QString code = mdCode.name();
-    const QString accent = mdAccent.name();
-    const QString muted = (mdBg.lightness() < 128 ? mdFg.darker(135)
-                                                   : mdFg.lighter(155)).name();
+    QString baseDir;
+    if (!currentFile.isEmpty())
+        baseDir = QFileInfo(currentFile).absolutePath();
+    else if (QFileInfo(explorerRoot).isDir())
+        baseDir = explorerRoot;
+    o.baseDir = baseDir;
 
-    auto px = [](double em) {
-        return QString::number(em, 'f', 2) + "em";
-    };
+    const QString html = MarkdownRenderer::toHtml(rawEdit->toPlainText(), o);
 
-    QString css;
-    css += "html, body { background: " + bg + "; }";
-    css += "body { font-family: '" + markdownFontFamily +
-           "', 'Segoe UI', Helvetica, Arial, sans-serif;";
-    css += " font-size: " + QString::number(markdownFontSize) + "px;";
-    css += " line-height: " + QString::number(markdownLineHeight, 'f', 2) + ";";
-    css += " color: " + fg + "; background: " + bg + ";";
-    css += " max-width: " + QString::number(markdownMaxWidth) + "px;";
-    css += " margin: 0 auto; padding: " + QString::number(markdownPadding) + "px; }";
-    css += "h1, h2, h3, h4, h5, h6 { font-weight: 600; line-height: 1.3;"
-           " margin: 1.6em 0 .6em; }";
-    css += "h1 { font-size: " + px(markdownH1Scale) + "; border-bottom: 1px solid "
-           + border + "; padding-bottom: .3em; }";
-    css += "h2 { font-size: " + px(markdownH2Scale) + "; border-bottom: 1px solid "
-           + border + "; padding-bottom: .3em; }";
-    css += "h3 { font-size: " + px(markdownH3Scale) + "; }";
-    css += "h4 { font-size: 1em; } h5 { font-size: .92em; } h6 { font-size: .88em;"
-           " color: " + muted + "; }";
-    css += "h1:first-child, h2:first-child, h3:first-child { margin-top: 0; }";
-    css += "p { margin: 0 0 1em; }";
-    css += "a { color: " + accent + "; text-decoration: none; }"
-           " a:hover { text-decoration: underline; }";
-    css += "code { background: " + code + "; padding: .18em .4em;"
-           " border-radius: 4px; font-family: 'SFMono-Regular', Consolas,"
-           " 'Liberation Mono', Menlo, monospace; font-size: 88%; }";
-    css += "pre { background: " + code + "; padding: 14px 16px; border-radius: 6px;"
-           " border: 1px solid " + border + "; overflow: auto; }";
-    css += "pre code { background: transparent; padding: 0; font-size: 100%; }";
-    css += "blockquote { margin: 0 0 1em; padding: .2em 1em; color: " + muted +
-           "; border-left: .25em solid " + border + "; }";
-    css += "hr { height: .2em; padding: 0; margin: 26px 0; background: " + border +
-           "; border: 0; }";
-    css += "table { border-collapse: collapse; margin: 0 0 1em; }";
-    css += "th, td { border: 1px solid " + border + "; padding: 6px 13px; }";
-    css += "th { font-weight: 600; background: " + panel + "; }";
-    css += "tr:nth-child(2n) { background: " + panel + "; }";
-    css += "ul, ol { margin: 0 0 1em; padding-left: 2em; } li { margin: .25em 0; }";
-    css += "s { color: " + muted + "; }";
-    css += extraCss;
+    QUrl baseUrl;
+    if (!baseDir.isEmpty()) {
+        QString dir = baseDir;
+        if (!dir.endsWith('/'))
+            dir += '/';
+        baseUrl = QUrl::fromLocalFile(dir);
+    }
 
-    return "<html><head><meta charset=\"utf-8\"><style>" + css +
-           "</style></head><body>" + body + "</body></html>";
+    renderView->document()->setBaseUrl(baseUrl);
+    renderView->setHtml(html);
+    applyRenderMargins();
 }
 
-void MainWindow::renderMarkdown() {
-    renderView->setHtml(buildMarkdownHtml(rawEdit->toPlainText()));
+void MainWindow::applyRenderMargins() {
+    if (!renderView || !renderView->document())
+        return;
+    QTextDocument *doc = renderView->document();
+    doc->setDocumentMargin(0);
+
+    const int viewportWidth = renderView->viewport()->width();
+    const int side = qMax(markdownPadding,
+                          (viewportWidth - markdownMaxWidth) / 2 + markdownPadding);
+    QTextFrameFormat fmt = doc->rootFrame()->frameFormat();
+    fmt.setLeftMargin(side);
+    fmt.setRightMargin(side);
+    fmt.setTopMargin(markdownPadding);
+    fmt.setBottomMargin(markdownPadding);
+    doc->rootFrame()->setFrameFormat(fmt);
 }
 
+bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+    if (renderView && watched == renderView->viewport() &&
+        event->type() == QEvent::Resize) {
+        applyRenderMargins();
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
