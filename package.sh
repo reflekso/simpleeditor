@@ -3,7 +3,7 @@ set -e
 cd "$(dirname "$0")"
 
 PKGNAME=simpleeditor
-VERSION=1.0.0
+VERSION=1.1.0
 REVISION=1
 ARCH=x86_64
 
@@ -21,7 +21,7 @@ cd dist
 xbps-create \
     -A "$ARCH" \
     -n "${PKGNAME}-${VERSION}_${REVISION}" \
-    -s "Lightweight configurable Qt6 markdown/code editor" \
+    -s "Lightweight configurable Qt6 editor with workspaces and Markdown render" \
     -D "qtermwidget-qt6>=0 qt6-widgets>=0 qt6-gui>=0 qt6-core>=0 qt6-dbus>=0" \
     -l "MIT" \
     -m "maxim <maxim@localhost>" \

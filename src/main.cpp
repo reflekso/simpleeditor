@@ -8,7 +8,7 @@ int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName("SimpleEditor");
     QApplication::setApplicationDisplayName("SimpleEditor");
-    QApplication::setApplicationVersion("1.0.0");
+    QApplication::setApplicationVersion("1.1.0");
     QApplication::setOrganizationName("SimpleEditor");
 
     // Wayland: matches simpleeditor.desktop and gives the window a stable app_id.

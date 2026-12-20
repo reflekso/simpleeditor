@@ -3,5 +3,6 @@
     <qresource prefix="/">
         <file alias="simpleeditor.svg">simpleeditor.svg</file>
         <file alias="style.qss">style.qss</file>
+        <file alias="chevron-down.png">chevron-down.png</file>
     </qresource>
 </RCC>
