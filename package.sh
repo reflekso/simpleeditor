@@ -3,7 +3,7 @@ set -e
 cd "$(dirname "$0")"
 
 PKGNAME=simpleeditor
-VERSION=1.1.1
+VERSION=1.1.2
 REVISION=1
 ARCH=x86_64
 

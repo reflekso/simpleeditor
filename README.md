@@ -431,17 +431,17 @@ sudo xbps-install -R "$PWD/dist" simpleeditor
 
 ## Релизы
 
-Версия приложения и пакета — **1.1.1**. История изменений —
+Версия приложения и пакета — **1.1.2**. История изменений —
 в [`CHANGELOG.md`](CHANGELOG.md).
 
 Релизы на GitHub создаются автоматически: workflow
 `.github/workflows/release.yml` запускается на push тега вида `v*`
-(например `v1.1.1`) и создаёт GitHub Release с описанием из `CHANGELOG.md`
+(например `v1.1.2`) и создаёт GitHub Release с описанием из `CHANGELOG.md`
 (или автоматически сгенерированными заметками, если раздела нет).
 Локально достаточно:
 
 ```bash
-git tag -a v1.1.1 -m "SimpleEditor 1.1.1"
+git tag -a v1.1.2 -m "SimpleEditor 1.1.2"
 git push origin main --tags
 ```
 

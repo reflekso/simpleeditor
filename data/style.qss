@@ -206,25 +206,33 @@ QTreeView {
     border: 0;
     outline: 0;
     padding: 6px;
-    show-decoration-selected: 1;
+    /* Do not paint the branch/indent area with the selection colour:
+       show-decoration-selected=1 leaves a thick unrounded blue strip
+       to the left of the rounded selected row. */
+    show-decoration-selected: 0;
 }
 
 QTreeView::item {
     padding: 5px 6px;
-    margin: 1px 2px;
-    border-radius: 6px;
 }
 
 QTreeView::item:hover {
     background: @panel_alt@;
 }
 
+/* Full-row highlight: no margins/radius on the item, otherwise Qt paints
+   the indent area as a separate rounded blob to the left of the selection. */
 QTreeView::item:selected {
     background: @selection@;
     color: @fg@;
 }
 
 QTreeView::branch {
+    background: transparent;
+}
+
+QTreeView::branch:selected,
+QTreeView::branch:selected:hover {
     background: transparent;
 }
 
