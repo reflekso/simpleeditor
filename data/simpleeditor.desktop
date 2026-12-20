@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SimpleEditor
+GenericName=Text Editor
+Comment=Lightweight configurable Qt6 markdown/code editor
+Exec=simpleeditor %F
+Icon=simpleeditor
+Terminal=false
+Categories=Utility;TextEditor;Development;
+MimeType=text/markdown;text/plain;text/x-c++;text/x-python;
+StartupNotify=true
+StartupWMClass=simpleeditor

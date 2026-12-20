@@ -1,0 +1,15 @@
+# Build artifacts
+build/
+dist/
+*.o
+*.a
+*.so
+*.xbps
+
+# Local offline QTermWidget prefix
+.qterm-prefix/
+
+# Editor / OS files
+*.swp
+*~
+.DS_Store
