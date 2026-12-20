@@ -18,6 +18,7 @@
 class QTermWidget;
 class MarkdownHighlighter;
 class MarkdownView;
+class ImageView;
 class GitFileSystemModel;
 class QComboBox;
 class QToolButton;
@@ -69,6 +70,7 @@ private:
     void applyBinds();
     void renderMarkdown();
     void applyRenderMargins();
+    bool openImage(const QString &path);
     void showStatus(const QString &msg);
     QString selectedDirectory() const;
     void createFileIn(const QString &dir);
@@ -101,6 +103,7 @@ private:
     QPlainTextEdit *rawEdit;
     MarkdownView *renderView;
     QTextBrowser *helpView;
+    ImageView *imageView;
     QDockWidget *explorerDock;
     QWidget *explorerHeader;
     QComboBox *workspaceCombo;
@@ -118,6 +121,7 @@ private:
 
     // state
     QString currentFile;
+    bool currentFileIsImage = false;
     bool terminalStarted = false;
     Config cfg;
 

@@ -36,11 +36,20 @@ struct MarkdownCodeBlock {
     QString lang;
 };
 
+struct MarkdownMermaidBlock {
+    QString code;
+};
+
+struct MarkdownRenderBlocks {
+    QVector<MarkdownCodeBlock> codeBlocks;
+    QVector<MarkdownMermaidBlock> mermaidBlocks;
+};
+
 class MarkdownRenderer {
 public:
     static QString toHtml(const QString &markdown,
                           const MarkdownRenderOptions &options,
-                          QVector<MarkdownCodeBlock> *codeBlocks = nullptr);
+                          MarkdownRenderBlocks *blocks = nullptr);
 };
 
 #endif // MARKDOWNRENDERER_H

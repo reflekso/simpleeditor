@@ -41,6 +41,13 @@ Inline code looks like `ui-radius = 10`, a link like
 [Qt documentation](https://doc.qt.io/), and text can be **bold**,
 *italic*, ~~strikethrough~~ or ***both***.
 
+## Mermaid
+
+```mermaid
+flowchart LR
+    A[Markdown] --> B[SimpleEditor] --> C[Diagram]
+```
+
 ### Lists
 
 - Fast and lightweight

@@ -265,6 +265,11 @@ QTextBrowser#helpView {
     selection-color: @md_fg@;
 }
 
+QGraphicsView#imageView {
+    background: @md_bg@;
+    border: 0;
+}
+
 /* ---- Scrollbars ---- */
 
 QScrollBar:vertical {

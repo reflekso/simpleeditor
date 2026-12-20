@@ -11,6 +11,7 @@
 #include <QVector>
 
 #include "markdownrenderer.h"
+#include "mermaidrenderer.h"
 
 class QMouseEvent;
 class QWheelEvent;
@@ -88,8 +89,46 @@ private:
     QHash<int, QRectF> m_rects;
 };
 
-// QTextBrowser that hosts CodeBlockObject and handles horizontal scrolling
-// inside code blocks (Shift+wheel, trackpad horizontal wheel, scrollbar drag).
+// Draws a Mermaid diagram rendered by MermaidRenderer into the text document.
+class MermaidObject : public QObject, public QTextObjectInterface {
+    Q_OBJECT
+    Q_INTERFACES(QTextObjectInterface)
+
+public:
+    enum {
+        ObjectType = QTextFormat::UserObject + 0x5346,
+        PropId = QTextFormat::UserProperty + 1
+    };
+
+    explicit MermaidObject(QObject *parent = nullptr);
+
+    void setStyle(const MermaidStyle &style);
+    void setBlocks(const QVector<MarkdownMermaidBlock> &blocks);
+    const QVector<MarkdownMermaidBlock> &blocks() const { return m_blocks; }
+
+    QSizeF intrinsicSize(QTextDocument *doc, int posInDocument,
+                         const QTextFormat &format) override;
+    void drawObject(QPainter *painter, const QRectF &rect, QTextDocument *doc,
+                    int posInDocument, const QTextFormat &format) override;
+    QRectF rectFor(int id) const { return m_rects.value(id); }
+
+private:
+    struct Cached {
+        bool loaded = false;
+        MermaidDiagram diagram;
+    };
+
+    void ensureLoaded(int id) const;
+
+    MermaidStyle m_style;
+    QVector<MarkdownMermaidBlock> m_blocks;
+    mutable QVector<Cached> m_cache;
+    QHash<int, QRectF> m_rects;
+};
+
+// QTextBrowser that hosts CodeBlockObject / MermaidObject and handles
+// horizontal scrolling inside code blocks (Shift+wheel, trackpad horizontal
+// wheel, scrollbar drag).
 class MarkdownView : public QTextBrowser {
     Q_OBJECT
 
@@ -97,8 +136,9 @@ public:
     explicit MarkdownView(QWidget *parent = nullptr);
 
     void setCodeBlockStyle(const CodeBlockStyle &style);
+    void setMermaidStyle(const MermaidStyle &style);
     void setRenderedHtml(const QString &html, const QUrl &baseUrl,
-                         const QVector<MarkdownCodeBlock> &blocks);
+                         const MarkdownRenderBlocks &blocks);
 
 protected:
     void wheelEvent(QWheelEvent *event) override;
@@ -114,6 +154,7 @@ private:
     void updateDragOffset(qreal docX);
 
     CodeBlockObject *m_codeObject = nullptr;
+    MermaidObject *m_mermaidObject = nullptr;
     int m_dragId = -1;
     qreal m_dragGrabDx = 0.0;
     QRectF m_dragRect;

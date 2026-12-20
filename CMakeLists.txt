@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(simpleeditor VERSION 1.1.2 LANGUAGES CXX)
+project(simpleeditor VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_AUTOMOC ON)
@@ -37,6 +37,10 @@ add_executable(simpleeditor
     src/markdownrenderer.h
     src/markdownview.cpp
     src/markdownview.h
+    src/mermaidrenderer.cpp
+    src/mermaidrenderer.h
+    src/imageview.cpp
+    src/imageview.h
     src/gitfilesystemmodel.cpp
     src/gitfilesystemmodel.h
     data/resources.qrc
@@ -50,3 +54,11 @@ install(FILES README.md LICENSE DESTINATION share/doc/simpleeditor)
 install(FILES data/style.qss DESTINATION share/simpleeditor)
 install(FILES data/simpleeditor.desktop DESTINATION share/applications)
 install(FILES data/simpleeditor.svg DESTINATION share/icons/hicolor/scalable/apps)
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/mmdr/mmdr" AND
+    CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
+    install(PROGRAMS vendor/mmdr/mmdr DESTINATION lib/simpleeditor)
+    install(FILES vendor/mmdr/LICENSE DESTINATION share/doc/simpleeditor
+            RENAME mmdr-LICENSE)
+    install(FILES vendor/mmdr/README.md DESTINATION share/doc/simpleeditor
+            RENAME mmdr-README.md)
+endif()

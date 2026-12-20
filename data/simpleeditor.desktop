@@ -7,6 +7,6 @@ Exec=simpleeditor %F
 Icon=simpleeditor
 Terminal=false
 Categories=Utility;TextEditor;Development;
-MimeType=text/markdown;text/plain;text/x-c++;text/x-python;
+MimeType=text/markdown;text/plain;text/x-c++;text/x-python;image/png;image/jpeg;image/gif;image/webp;image/svg+xml;image/bmp;image/tiff;
 StartupNotify=true
 StartupWMClass=simpleeditor

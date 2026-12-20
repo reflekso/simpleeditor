@@ -263,6 +263,114 @@ void CodeBlockObject::drawObject(QPainter *painter, const QRectF &rect,
     painter->restore();
 }
 
+// ---------------------------------------------------------- MermaidObject --
+
+namespace {
+constexpr qreal kMermaidHPad = 8.0;
+constexpr qreal kMermaidVPad = 6.0;
+constexpr qreal kMermaidErrorHeight = 64.0;
+} // namespace
+
+MermaidObject::MermaidObject(QObject *parent) : QObject(parent) {}
+
+void MermaidObject::setStyle(const MermaidStyle &style) {
+    m_style = style;
+    for (Cached &cached : m_cache) {
+        cached.loaded = false;
+        cached.diagram = MermaidDiagram();
+    }
+}
+
+void MermaidObject::setBlocks(const QVector<MarkdownMermaidBlock> &blocks) {
+    m_blocks = blocks;
+    m_cache.clear();
+    m_cache.resize(m_blocks.size());
+    m_rects.clear();
+}
+
+void MermaidObject::ensureLoaded(int id) const {
+    if (id < 0 || id >= m_blocks.size() || id >= m_cache.size())
+        return;
+    Cached &cached = m_cache[id];
+    if (cached.loaded)
+        return;
+    cached.loaded = true;
+    cached.diagram = MermaidRenderer::render(m_blocks.at(id).code, m_style);
+}
+
+QSizeF MermaidObject::intrinsicSize(QTextDocument *doc, int posInDocument,
+                                    const QTextFormat &format) {
+    Q_UNUSED(posInDocument);
+    const int id = format.property(PropId).toInt();
+    if (id < 0 || id >= m_blocks.size())
+        return QSizeF(0, 0);
+
+    qreal columnW = qMax(120, m_style.maxContentWidth);
+    if (doc && doc->textWidth() > 0) {
+        const QTextFrameFormat ff = doc->rootFrame()->frameFormat();
+        const qreal w = doc->textWidth() - ff.leftMargin() - ff.rightMargin();
+        if (w > 40.0)
+            columnW = w;
+    }
+
+    ensureLoaded(id);
+    const MermaidDiagram &diagram = m_cache.at(id).diagram;
+    if (!diagram.isValid())
+        return QSizeF(columnW, kMermaidErrorHeight);
+
+    const qreal availableW = qMax(40.0, columnW - 2.0 * kMermaidHPad);
+    const qreal scale =
+        qMin<qreal>(1.0, availableW / diagram.naturalSize.width());
+    const qreal height = diagram.naturalSize.height() * scale + 2.0 * kMermaidVPad;
+    return QSizeF(columnW, qCeil(height));
+}
+
+void MermaidObject::drawObject(QPainter *painter, const QRectF &rect,
+                               QTextDocument *doc, int posInDocument,
+                               const QTextFormat &format) {
+    Q_UNUSED(doc);
+    Q_UNUSED(posInDocument);
+    const int id = format.property(PropId).toInt();
+    if (id < 0 || id >= m_blocks.size())
+        return;
+
+    ensureLoaded(id);
+    const MermaidDiagram &diagram = m_cache.at(id).diagram;
+    m_rects.insert(id, rect);
+
+    painter->save();
+    if (diagram.isValid()) {
+        const qreal availableW = qMax(40.0, rect.width() - 2.0 * kMermaidHPad);
+        const qreal scale =
+            qMin<qreal>(1.0, availableW / diagram.naturalSize.width());
+        const qreal w = diagram.naturalSize.width() * scale;
+        const qreal h = diagram.naturalSize.height() * scale;
+        const QRectF target(rect.left() + kMermaidHPad + (availableW - w) / 2.0,
+                            rect.top() + kMermaidVPad, w, h);
+        painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+        painter->drawImage(target, diagram.image);
+    } else {
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        const QRectF panel = rect.adjusted(0.5, 0.5, -0.5, -0.5);
+        painter->setPen(QPen(m_style.border, 1.0));
+        painter->setBrush(m_style.panel);
+        painter->drawRoundedRect(panel, 8.0, 8.0);
+        QFont font;
+        font.setFamilies({m_style.fontFamily});
+        font.setStyleHint(QFont::SansSerif);
+        font.setPixelSize(qMax(11, m_style.fontSize - 1));
+        painter->setFont(font);
+        painter->setPen(m_style.muted);
+        QString message = diagram.error.isEmpty()
+                              ? QString("Mermaid: rendering failed")
+                              : QString("Mermaid: ") + diagram.error;
+        painter->drawText(panel.adjusted(12, 8, -12, -8),
+                          Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap,
+                          message);
+    }
+    painter->restore();
+}
+
 // ------------------------------------------------------------ MarkdownView --
 
 MarkdownView::MarkdownView(QWidget *parent) : QTextBrowser(parent) {
@@ -274,15 +382,23 @@ MarkdownView::MarkdownView(QWidget *parent) : QTextBrowser(parent) {
     m_codeObject = new CodeBlockObject(this);
     document()->documentLayout()->registerHandler(CodeBlockObject::ObjectType,
                                                   m_codeObject);
+    m_mermaidObject = new MermaidObject(this);
+    document()->documentLayout()->registerHandler(MermaidObject::ObjectType,
+                                                  m_mermaidObject);
 }
 
 void MarkdownView::setCodeBlockStyle(const CodeBlockStyle &style) {
     m_codeObject->setStyle(style);
 }
 
+void MarkdownView::setMermaidStyle(const MermaidStyle &style) {
+    m_mermaidObject->setStyle(style);
+}
+
 void MarkdownView::setRenderedHtml(const QString &html, const QUrl &baseUrl,
-                                   const QVector<MarkdownCodeBlock> &blocks) {
-    m_codeObject->setBlocks(blocks);
+                                   const MarkdownRenderBlocks &blocks) {
+    m_codeObject->setBlocks(blocks.codeBlocks);
+    m_mermaidObject->setBlocks(blocks.mermaidBlocks);
     document()->setBaseUrl(baseUrl);
     setHtml(html);
     replaceCodeMarkers();
@@ -297,17 +413,30 @@ void MarkdownView::replaceCodeMarkers() {
         int pos;
         int len;
         int id;
+        int objectType;
     };
     QVector<Marker> markers;
     for (QTextBlock block = doc->begin(); block.isValid(); block = block.next()) {
         const QString text = block.text();
-        if (text.size() < 3 || text.at(0) != QChar(0xE100) ||
-            text.at(text.size() - 1) != QChar(0xE101))
+        if (text.size() < 3)
             continue;
+        const QChar first = text.at(0);
+        const QChar last = text.at(text.size() - 1);
+        int objectType = 0;
+        int maxId = 0;
+        if (first == QChar(0xE100) && last == QChar(0xE101)) {
+            objectType = CodeBlockObject::ObjectType;
+            maxId = m_codeObject->blocks().size();
+        } else if (first == QChar(0xE200) && last == QChar(0xE201)) {
+            objectType = MermaidObject::ObjectType;
+            maxId = m_mermaidObject->blocks().size();
+        } else {
+            continue;
+        }
         bool ok = false;
         const int id = text.mid(1, text.size() - 2).toInt(&ok);
-        if (ok && id >= 0 && id < m_codeObject->blocks().size())
-            markers.append({int(block.position()), int(text.size()), id});
+        if (ok && id >= 0 && id < maxId)
+            markers.append({int(block.position()), int(text.size()), id, objectType});
     }
 
     for (int i = markers.size() - 1; i >= 0; --i) {
@@ -316,7 +445,7 @@ void MarkdownView::replaceCodeMarkers() {
         cursor.setPosition(m.pos);
         cursor.setPosition(m.pos + m.len, QTextCursor::KeepAnchor);
         QTextCharFormat cf;
-        cf.setObjectType(CodeBlockObject::ObjectType);
+        cf.setObjectType(m.objectType);
         cf.setProperty(CodeBlockObject::PropId, m.id);
         cursor.insertText(QString(QChar::ObjectReplacementCharacter), cf);
     }
