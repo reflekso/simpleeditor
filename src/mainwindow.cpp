@@ -2,6 +2,7 @@
 #include "help.h"
 #include "markdownhighlighter.h"
 #include "markdownrenderer.h"
+#include "markdownview.h"
 #include "gitfilesystemmodel.h"
 
 #include <QApplication>
@@ -61,10 +62,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         "**Markdown (Rendered)** to see it nicely formatted.\n\n"
         "```cpp\nint main() { return 0; }\n```\n");
 
-    renderView = new QTextBrowser(this);
+    renderView = new MarkdownView(this);
     renderView->setObjectName("markdownView");
-    renderView->setOpenExternalLinks(true);
-    renderView->setFrameShape(QFrame::NoFrame);
     renderView->viewport()->installEventFilter(this);
     helpView = new QTextBrowser(this);
     helpView->setObjectName("helpView");
@@ -1320,7 +1319,20 @@ void MainWindow::renderMarkdown() {
         baseDir = explorerRoot;
     o.baseDir = baseDir;
 
-    const QString html = MarkdownRenderer::toHtml(rawEdit->toPlainText(), o);
+    QVector<MarkdownCodeBlock> codeBlocks;
+    const QString html =
+        MarkdownRenderer::toHtml(rawEdit->toPlainText(), o, &codeBlocks);
+
+    CodeBlockStyle codeStyle;
+    codeStyle.background = mdCode;
+    codeStyle.panel = mdPanel;
+    codeStyle.border = mdBorder;
+    codeStyle.foreground = mdFg;
+    codeStyle.muted = o.muted;
+    codeStyle.accent = mdAccent;
+    codeStyle.codePixelSize = qMax(11, markdownFontSize - 2);
+    codeStyle.maxContentWidth = qMax(120, markdownMaxWidth - 2 * markdownPadding);
+    renderView->setCodeBlockStyle(codeStyle);
 
     QUrl baseUrl;
     if (!baseDir.isEmpty()) {
@@ -1330,8 +1342,7 @@ void MainWindow::renderMarkdown() {
         baseUrl = QUrl::fromLocalFile(dir);
     }
 
-    renderView->document()->setBaseUrl(baseUrl);
-    renderView->setHtml(html);
+    renderView->setRenderedHtml(html, baseUrl, codeBlocks);
     applyRenderMargins();
 }
 

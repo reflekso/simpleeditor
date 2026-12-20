@@ -281,8 +281,9 @@ private:
 class BlockRenderer {
 public:
     BlockRenderer(const MarkdownRenderOptions &opt,
-                  const QStringList &sourceLines)
-        : o(opt), inlineR(opt), lines(sourceLines) {}
+                  const QStringList &sourceLines,
+                  QVector<MarkdownCodeBlock> *blocks)
+        : o(opt), inlineR(opt), lines(sourceLines), codeBlocks(blocks) {}
 
     QString render() {
         QString out;
@@ -704,6 +705,18 @@ private:
     }
 
     QString renderCodeBlock(const QStringList &codeLines, const QString &lang) {
+        if (codeBlocks) {
+            const int id = codeBlocks->size();
+            codeBlocks->append({codeLines.join('\n'), lang});
+            // Private-use markers are swapped for a CodeBlockObject after
+            // QTextDocument has parsed the HTML (see MarkdownView).
+            const QString marker = QString(QChar(0xE100)) +
+                                   QString::number(id) +
+                                   QString(QChar(0xE101));
+            return "<p style=\"margin-top: 4px; margin-bottom: 16px; "
+                   "line-height: 100%;\">" + marker + "</p>\n";
+        }
+
         const QString mono =
             "'DejaVu Sans Mono', 'Liberation Mono', Consolas, monospace";
         const int codePx = qMax(11, o.fontSize - 2);
@@ -913,6 +926,7 @@ private:
     const MarkdownRenderOptions &o;
     InlineRenderer inlineR;
     const QStringList &lines;
+    QVector<MarkdownCodeBlock> *codeBlocks = nullptr;
     QStringList paraLines;
     QVector<ListFrame> lstack;
 };
@@ -920,13 +934,14 @@ private:
 } // namespace
 
 QString MarkdownRenderer::toHtml(const QString &markdown,
-                                 const MarkdownRenderOptions &o) {
+                                 const MarkdownRenderOptions &o,
+                                 QVector<MarkdownCodeBlock> *codeBlocks) {
     QString text = markdown;
     text.replace("\r\n", "\n");
     text.replace('\r', '\n');
     const QStringList lines = text.split('\n');
 
-    BlockRenderer blocks(o, lines);
+    BlockRenderer blocks(o, lines, codeBlocks);
     const QString body = blocks.render();
 
     const QString bg = hex(o.background);
