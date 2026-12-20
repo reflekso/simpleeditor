@@ -3,6 +3,7 @@
 #include "markdownhighlighter.h"
 #include "markdownrenderer.h"
 #include "markdownview.h"
+#include "imageview.h"
 #include "gitfilesystemmodel.h"
 
 #include <QApplication>
@@ -36,6 +37,7 @@
 #include <QScreen>
 #include <QColor>
 #include <QFileIconProvider>
+#include <QImageReader>
 #include <QComboBox>
 #include <QToolButton>
 #include <QJsonArray>
@@ -47,6 +49,28 @@
 #include <QTextFrame>
 #include <QUrl>
 #include <qtermwidget.h>
+
+namespace {
+
+bool hasImageSuffix(const QString &path) {
+    static const QStringList suffixes{
+        "png",  "jpg",  "jpeg", "jpe", "gif",  "bmp", "webp",
+        "tif",  "tiff", "ico",  "svg", "svgz", "jp2", "j2k",
+        "mng",  "tga",  "wbmp", "icns", "pbm", "pgm", "ppm",
+        "xbm",  "xpm",  "avif", "heic"};
+    return suffixes.contains(QFileInfo(path).suffix().toLower());
+}
+
+bool isImageFile(const QString &path) {
+    if (!QFileInfo(path).isFile())
+        return false;
+    if (!hasImageSuffix(path))
+        return false;
+    QImageReader reader(path);
+    return reader.canRead();
+}
+
+} // namespace
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     cfg.load();
@@ -68,10 +92,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     helpView = new QTextBrowser(this);
     helpView->setObjectName("helpView");
     helpView->setOpenExternalLinks(true);
+    imageView = new ImageView(this);
     stack = new QStackedWidget(this);
     stack->addWidget(rawEdit);
     stack->addWidget(renderView);
     stack->addWidget(helpView);
+    stack->addWidget(imageView);
     setCentralWidget(stack);
 
     // ---- Explorer dock (left) ----
@@ -356,6 +382,9 @@ void MainWindow::applyConfig() {
 
     rawEdit->setTabStopDistance(rawEdit->fontMetrics().horizontalAdvance(' ') * tabWidth);
     rawEdit->setLineWrapMode(wordWrap ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap);
+
+    if (imageView)
+        imageView->setBackgroundColor(mdBg);
 
     if (terminal) {
         terminal->setTerminalFont(QFont(terminalFontFamily, terminalFontSize));
@@ -709,6 +738,11 @@ void MainWindow::newFolder() {
 }
 
 void MainWindow::openPath(const QString &path) {
+    if (isImageFile(path) || hasImageSuffix(path)) {
+        openImage(path);
+        return;
+    }
+
     QFile f(path);
     if (!f.open(QFile::ReadOnly | QFile::Text)) {
         showStatus("Cannot open: " + path);
@@ -719,12 +753,43 @@ void MainWindow::openPath(const QString &path) {
     f.close();
 
     currentFile = path;
+    currentFileIsImage = false;
+    if (actions.contains("save-file"))
+        actions["save-file"]->setEnabled(true);
     setWindowTitle(QFileInfo(path).fileName() + " — SimpleEditor");
     setRenderMode();
     showStatus("Opened: " + path);
 }
 
+bool MainWindow::openImage(const QString &path) {
+    QString error;
+    if (!imageView->loadImage(path, &error)) {
+        showStatus(error);
+        return false;
+    }
+    currentFile = path;
+    currentFileIsImage = true;
+    if (actions.contains("save-file"))
+        actions["save-file"]->setEnabled(false);
+    if (actions.contains("view-raw"))
+        actions["view-raw"]->setChecked(false);
+    if (actions.contains("view-render"))
+        actions["view-render"]->setChecked(false);
+    setWindowTitle(QFileInfo(path).fileName() + " — SimpleEditor");
+    stack->setCurrentWidget(imageView);
+    const QSize size = imageView->imageSize();
+    showStatus(QString("Image: %1 — %2×%3")
+                   .arg(path)
+                   .arg(size.width())
+                   .arg(size.height()));
+    return true;
+}
+
 void MainWindow::saveFile() {
+    if (currentFileIsImage) {
+        showStatus("Image preview is read-only");
+        return;
+    }
     if (currentFile.isEmpty()) {
         QString file = QFileDialog::getSaveFileName(this, "Save File",
                                                      QDir::homePath(), "All Files (*)");
@@ -747,8 +812,14 @@ void MainWindow::saveFile() {
 
 void MainWindow::closeFile() {
     currentFile.clear();
+    currentFileIsImage = false;
     rawEdit->clear();
     renderView->clear();
+    imageView->clear();
+    if (actions.contains("save-file"))
+        actions["save-file"]->setEnabled(true);
+    if (stack->currentWidget() == imageView)
+        stack->setCurrentWidget(rawEdit);
     setWindowTitle("SimpleEditor");
     showStatus("File closed");
 }
@@ -1145,6 +1216,15 @@ void MainWindow::showHelp() {
 }
 
 void MainWindow::backToEditor() {
+    if (currentFileIsImage && imageView->hasImage()) {
+        stack->setCurrentWidget(imageView);
+        if (actions.contains("view-raw"))
+            actions["view-raw"]->setChecked(false);
+        if (actions.contains("view-render"))
+            actions["view-render"]->setChecked(false);
+        showStatus("Image: " + currentFile);
+        return;
+    }
     setRenderMode();
 }
 
@@ -1178,10 +1258,18 @@ void MainWindow::reloadConfig() {
     else
         dirModel->setRepository(QString());
 
-    if (defaultView == "raw")
+    if (imageView)
+        imageView->setBackgroundColor(mdBg);
+    if (currentFileIsImage && imageView->hasImage()) {
+        if (stack->currentWidget() == helpView)
+            stack->setCurrentWidget(helpView);
+        else
+            stack->setCurrentWidget(imageView);
+    } else if (defaultView == "raw") {
         setRawMode();
-    else
+    } else {
         setRenderMode();
+    }
 
     showStatus("Config reloaded: " + cfg.filePath());
 }
@@ -1319,9 +1407,9 @@ void MainWindow::renderMarkdown() {
         baseDir = explorerRoot;
     o.baseDir = baseDir;
 
-    QVector<MarkdownCodeBlock> codeBlocks;
+    MarkdownRenderBlocks blocks;
     const QString html =
-        MarkdownRenderer::toHtml(rawEdit->toPlainText(), o, &codeBlocks);
+        MarkdownRenderer::toHtml(rawEdit->toPlainText(), o, &blocks);
 
     CodeBlockStyle codeStyle;
     codeStyle.background = mdCode;
@@ -1334,6 +1422,19 @@ void MainWindow::renderMarkdown() {
     codeStyle.maxContentWidth = qMax(120, markdownMaxWidth - 2 * markdownPadding);
     renderView->setCodeBlockStyle(codeStyle);
 
+    MermaidStyle mermaidStyle;
+    mermaidStyle.background = mdBg;
+    mermaidStyle.panel = mdPanel;
+    mermaidStyle.border = mdBorder;
+    mermaidStyle.foreground = mdFg;
+    mermaidStyle.accent = mdAccent;
+    mermaidStyle.muted = o.muted;
+    mermaidStyle.fontFamily = markdownFontFamily;
+    mermaidStyle.fontSize = markdownFontSize;
+    mermaidStyle.maxContentWidth =
+        qMax(120, markdownMaxWidth - 2 * markdownPadding);
+    renderView->setMermaidStyle(mermaidStyle);
+
     QUrl baseUrl;
     if (!baseDir.isEmpty()) {
         QString dir = baseDir;
@@ -1342,7 +1443,7 @@ void MainWindow::renderMarkdown() {
         baseUrl = QUrl::fromLocalFile(dir);
     }
 
-    renderView->setRenderedHtml(html, baseUrl, codeBlocks);
+    renderView->setRenderedHtml(html, baseUrl, blocks);
     applyRenderMargins();
 }
 

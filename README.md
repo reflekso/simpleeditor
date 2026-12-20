@@ -2,7 +2,8 @@
 
 Лёгкий редактор кода и Markdown на **C++ / Qt6 Widgets** с единым конфигом в
 стиле `hyprland.conf`, встроенным терминалом, подсветкой синтаксиса Markdown,
-workspaces и git-статусами прямо в дереве проекта.
+workspaces, git-статусами прямо в дереве проекта, рендером Mermaid-диаграмм
+и встроенным просмотром изображений.
 
 Без Electron, без тяжёлых фреймворков и без лишних панелей: только меню
 **File / View / Help**, проводник со списком workspaces слева, редактор по
@@ -21,13 +22,21 @@ workspaces и git-статусами прямо в дереве проекта.
     колонка текста, заголовки H1–H6 (H1/H2 с подчёркиванием), вложенные,
     нумерованные и задачные списки, таблицы с выравниванием и «зеброй», цитаты
     с акцентной полосой, блоки кода с меткой языка, inline-код, ссылки,
-    изображения (масштабируются под ширину колонки) и горизонтальные линии.
+    изображения (масштабируются под ширину колонки), горизонтальные линии и
+    **Mermaid-диаграммы**.
     Длинные строки в блоках кода прокручиваются горизонтально внутри самого
     блока (Shift+колесо, горизонтальная прокрутка тачпада или перетаскивание
     полосы прокрутки блока) — страница вправо не уезжает.
 - **Настраиваемый рендер** — базовый размер текста, межстрочный интервал,
   ширина колонки, отступы и отдельные масштабы `H1`–`H3`, чтобы заголовки не
   были непропорционально огромными. Можно добавлять свой CSS.
+- **Mermaid-диаграммы** — блоки ` ```mermaid ` рендерятся прямо в документе:
+  flowchart, sequence, class, state, ER, pie, gantt и другие типы. Рендер
+  делает встроенный `mmdr` (MIT), без Node.js, браузера и интернета.
+- **Просмотр изображений** — PNG, JPEG, GIF, WebP, TIFF, BMP, ICO и SVG
+  открываются в отдельной странице просмотра, а не как бинарный текст.
+  Изображение вписывается в окно, масштабируется `Ctrl`+колесом,
+  перетаскивается мышью; двойной клик переключает «вписать / 100%».
 - **Git-интеграция в проводнике (как в VS Code)** — файлы подсвечиваются по
   состоянию: изменён, добавлен в индекс, закоммичен локально, не отслеживается,
   конфликт. Запушенные и чистые файлы не подсвечиваются. Обновление идёт в фоне.
@@ -64,6 +73,10 @@ workspaces и git-статусами прямо в дереве проекта.
 
 ![SimpleEditor — рендер Markdown](screenshots/render.png)
 
+Mermaid-диаграммы прямо в документе:
+
+![SimpleEditor — Mermaid](screenshots/mermaid.png)
+
 Светлая тема:
 
 ![SimpleEditor — светлая тема](screenshots/light.png)
@@ -80,8 +93,8 @@ sudo xbps-install -R "$PWD/dist" simpleeditor
 ```
 
 Пакет сам подтянет зависимости `qtermwidget-qt6`, `qt6-widgets`, `qt6-gui`,
-`qt6-core`, `qt6-dbus`. Для git-подсветки нужен установленный `git`
-(если его нет: `sudo xbps-install git`).
+`qt6-core`, `qt6-dbus`, `qt6-svg` и `qt6-imageformats`. Для git-подсветки
+нужен установленный `git` (если его нет: `sudo xbps-install git`).
 
 Запуск:
 
@@ -127,6 +140,9 @@ cp editor.conf build/editor.conf
 Если QTermWidget 6 установлен в нестандартный префикс, укажите
 `CMAKE_PREFIX_PATH`. В `CMakeLists.txt` также есть fallback на локальный
 распакованный префикс `.qterm-prefix` (удобно для офлайн-сборки).
+Готовый `mmdr` 0.3.1 для Linux x86_64 уже лежит в `vendor/mmdr/`; на другой
+архитектуре соберите/установите `mmdr` отдельно и укажите путь переменной
+`SIMPLEEDITOR_MMDR`.
 
 ### Зависимости
 
@@ -393,6 +409,7 @@ sudo xbps-install -R "$PWD/dist" simpleeditor
 Пакет устанавливает:
 
 - `/usr/bin/simpleeditor`
+- `/usr/lib/simpleeditor/mmdr` — рендерер Mermaid-диаграмм
 - `/usr/share/simpleeditor/editor.conf` — шаблон конфига
 - `/usr/share/simpleeditor/style.qss` — исходник темы
 - `/usr/share/doc/simpleeditor/README.md`
@@ -418,11 +435,14 @@ sudo xbps-install -R "$PWD/dist" simpleeditor
 │   ├── main.cpp
 │   ├── mainwindow.h / .cpp  # окно, меню, панели, workspaces
 │   ├── markdownrenderer.h / .cpp     # рендер Markdown в HTML/CSS
-│   ├── markdownview.h / .cpp         # QTextBrowser с прокруткой блоков кода
+│   ├── markdownview.h / .cpp         # QTextBrowser: блоки кода и Mermaid
+│   ├── mermaidrenderer.h / .cpp      # запуск mmdr и загрузка PNG
+│   ├── imageview.h / .cpp            # просмотр изображений
 │   ├── config.h / .cpp      # парсер editor.conf
 │   ├── help.h / .cpp        # встроенная документация (F1)
 │   ├── markdownhighlighter.h / .cpp  # подсветка Markdown
 │   └── gitfilesystemmodel.h / .cpp   # git-статусы в проводнике
+├── vendor/mmdr/             # встроенный рендерер Mermaid (MIT)
 ├── screenshots/             # скриншоты для README
 ├── CHANGELOG.md
 ├── README.md
@@ -431,17 +451,17 @@ sudo xbps-install -R "$PWD/dist" simpleeditor
 
 ## Релизы
 
-Версия приложения и пакета — **1.1.2**. История изменений —
+Версия приложения и пакета — **1.2.0**. История изменений —
 в [`CHANGELOG.md`](CHANGELOG.md).
 
 Релизы на GitHub создаются автоматически: workflow
 `.github/workflows/release.yml` запускается на push тега вида `v*`
-(например `v1.1.2`) и создаёт GitHub Release с описанием из `CHANGELOG.md`
+(например `v1.2.0`) и создаёт GitHub Release с описанием из `CHANGELOG.md`
 (или автоматически сгенерированными заметками, если раздела нет).
 Локально достаточно:
 
 ```bash
-git tag -a v1.1.2 -m "SimpleEditor 1.1.2"
+git tag -a v1.2.0 -m "SimpleEditor 1.2.0"
 git push origin main --tags
 ```
 
@@ -459,3 +479,7 @@ git push origin main --tags
 ## Лицензия
 
 MIT — см. [LICENSE](LICENSE).
+
+Mermaid-диаграммы рендерятся встроенным
+[`mmdr`](https://github.com/1jehuang/mermaid-rs-renderer) (MIT); текст лицензии —
+в [`vendor/mmdr/LICENSE`](vendor/mmdr/LICENSE).

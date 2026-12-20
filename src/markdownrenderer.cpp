@@ -282,8 +282,8 @@ class BlockRenderer {
 public:
     BlockRenderer(const MarkdownRenderOptions &opt,
                   const QStringList &sourceLines,
-                  QVector<MarkdownCodeBlock> *blocks)
-        : o(opt), inlineR(opt), lines(sourceLines), codeBlocks(blocks) {}
+                  MarkdownRenderBlocks *renderBlocks)
+        : o(opt), inlineR(opt), lines(sourceLines), blocks(renderBlocks) {}
 
     QString render() {
         QString out;
@@ -705,9 +705,20 @@ private:
     }
 
     QString renderCodeBlock(const QStringList &codeLines, const QString &lang) {
-        if (codeBlocks) {
-            const int id = codeBlocks->size();
-            codeBlocks->append({codeLines.join('\n'), lang});
+        if (blocks) {
+            const QString code = codeLines.join('\n');
+            if (lang.compare(QStringLiteral("mermaid"),
+                             Qt::CaseInsensitive) == 0) {
+                const int id = blocks->mermaidBlocks.size();
+                blocks->mermaidBlocks.append({code});
+                const QString marker = QString(QChar(0xE200)) +
+                                       QString::number(id) +
+                                       QString(QChar(0xE201));
+                return "<p style=\"margin-top: 6px; margin-bottom: 16px; "
+                       "line-height: 100%;\">" + marker + "</p>\n";
+            }
+            const int id = blocks->codeBlocks.size();
+            blocks->codeBlocks.append({code, lang});
             // Private-use markers are swapped for a CodeBlockObject after
             // QTextDocument has parsed the HTML (see MarkdownView).
             const QString marker = QString(QChar(0xE100)) +
@@ -926,7 +937,7 @@ private:
     const MarkdownRenderOptions &o;
     InlineRenderer inlineR;
     const QStringList &lines;
-    QVector<MarkdownCodeBlock> *codeBlocks = nullptr;
+    MarkdownRenderBlocks *blocks = nullptr;
     QStringList paraLines;
     QVector<ListFrame> lstack;
 };
@@ -935,14 +946,14 @@ private:
 
 QString MarkdownRenderer::toHtml(const QString &markdown,
                                  const MarkdownRenderOptions &o,
-                                 QVector<MarkdownCodeBlock> *codeBlocks) {
+                                 MarkdownRenderBlocks *blocks) {
     QString text = markdown;
     text.replace("\r\n", "\n");
     text.replace('\r', '\n');
     const QStringList lines = text.split('\n');
 
-    BlockRenderer blocks(o, lines, codeBlocks);
-    const QString body = blocks.render();
+    BlockRenderer renderer(o, lines, blocks);
+    const QString body = renderer.render();
 
     const QString bg = hex(o.background);
     const QString fg = hex(o.foreground);
