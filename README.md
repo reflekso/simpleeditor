@@ -389,6 +389,7 @@ ui-qss-file = /home/user/.config/simpleeditor/my.qss
 
 В файле можно использовать токены `@bg@`, `@fg@`, `@panel@`, `@panel_alt@`,
 `@border@`, `@accent@`, `@accent_fg@`, `@selection@`, `@muted@`, `@radius@`,
+`@radius_menu_item@`, `@radius_combo_item@`,
 `@ui_font@`, `@ui_font_size@`, `@editor_bg@`, `@editor_fg@`, `@editor_font@`,
 `@editor_font_size@`, `@md_bg@`, `@md_fg@` — они подставляются из активной
 темы и конфига. Относительный путь ищется рядом с `editor.conf`.
@@ -427,7 +428,7 @@ sudo xbps-install -R "$PWD/dist" simpleeditor
 ├── sample.md                # пример Markdown
 ├── data/
 │   ├── style.qss            # встроенная QSS-тема (скруглённый UI)
-│   ├── chevron-down.png     # стрелка выпадающего списка workspaces
+│   ├── chevron-down.svg     # стрелка выпадающего списка workspaces
 │   ├── resources.qrc
 │   ├── simpleeditor.desktop
 │   └── simpleeditor.svg

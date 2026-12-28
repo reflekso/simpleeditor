@@ -7,6 +7,7 @@
 
 class QGraphicsPixmapItem;
 class QGraphicsScene;
+class QPainter;
 
 // Simple image preview page: fit-to-window by default, Ctrl+wheel to zoom,
 // double-click to toggle fit / 100%, drag to pan when zoomed.
@@ -30,6 +31,7 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void drawForeground(QPainter *painter, const QRectF &rect) override;
 
 private:
     void applyZoom(qreal zoom);
@@ -37,6 +39,7 @@ private:
     QGraphicsScene *m_scene = nullptr;
     QGraphicsPixmapItem *m_item = nullptr;
     QImage m_image;
+    QColor m_outlineColor{255, 255, 255, 26};
     qreal m_zoom = 1.0;
     bool m_fit = true;
 };

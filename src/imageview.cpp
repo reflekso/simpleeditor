@@ -4,7 +4,10 @@
 #include <QGraphicsScene>
 #include <QImageReader>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPen>
 #include <QResizeEvent>
+#include <QTransform>
 #include <QWheelEvent>
 #include <QtMath>
 
@@ -80,6 +83,31 @@ void ImageView::setBackgroundColor(const QColor &color) {
     if (!color.isValid())
         return;
     setBackgroundBrush(color);
+    // A pure black or white 10% outline keeps content images from bleeding
+    // into the background without tinting their edges.
+    m_outlineColor = color.lightness() < 128 ? QColor(255, 255, 255, 26)
+                                             : QColor(0, 0, 0, 26);
+    viewport()->update();
+}
+
+void ImageView::drawForeground(QPainter *painter, const QRectF &rect) {
+    QGraphicsView::drawForeground(painter, rect);
+    if (m_image.isNull() || !m_item)
+        return;
+
+    const QRect viewRect = mapFromScene(m_item->sceneBoundingRect()).boundingRect();
+    if (!viewRect.intersects(viewport()->rect()))
+        return;
+
+    painter->save();
+    painter->setTransform(QTransform());
+    QPen pen(m_outlineColor, 1);
+    pen.setCosmetic(true);
+    painter->setPen(pen);
+    painter->setBrush(Qt::NoBrush);
+    // 1px outline inset by 1px, so it never changes the image's size.
+    painter->drawRect(QRectF(viewRect).adjusted(0.5, 0.5, -0.5, -0.5));
+    painter->restore();
 }
 
 void ImageView::fitToWindow() {

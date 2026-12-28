@@ -527,6 +527,10 @@ QString MainWindow::uiStyleSheet() const {
     qss.replace("@selection@", color(uiSelection));
     qss.replace("@muted@", color(uiMuted));
     qss.replace("@radius@", QString::number(uiRadius));
+    // Inner radii concentric with the padded containers that use them:
+    // menu padding is 6px, combo popup padding is 4px.
+    qss.replace("@radius_menu_item@", QString::number(qMax(0, uiRadius - 6)));
+    qss.replace("@radius_combo_item@", QString::number(qMax(0, uiRadius - 4)));
     qss.replace("@ui_font@", uiFontFamily);
     qss.replace("@ui_font_size@", QString::number(uiFontSize));
     qss.replace("@editor_bg@", QColor(bgColor).name());
