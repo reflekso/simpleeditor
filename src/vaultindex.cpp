@@ -124,13 +124,14 @@ void VaultIndex::processBatch() {
 
     if (m_stage == Stage::Links) {
         const int edgesBefore = m_edges.size();
+        bool namesChanged = false;
         int processed = 0;
         while (m_nextFile < m_nodes.size() && budget.elapsed() < 7) {
-            parseFile(m_nextFile);
+            namesChanged |= parseFile(m_nextFile);
             ++m_nextFile;
             ++processed;
         }
-        if (m_edges.size() != edgesBefore)
+        if (namesChanged || m_edges.size() != edgesBefore)
             emit changed();
         if (processed > 0)
             emit scanProgress(m_nextFile, m_nodes.size());
@@ -149,6 +150,8 @@ void VaultIndex::addNode(const QString &path) {
         return;
     Node node;
     node.path = path;
+    // Display name defaults to the file stem and is replaced with the first
+    // H1 heading once the file is parsed. Stem lookup stays keyed by filename.
     node.name = QFileInfo(path).completeBaseName();
     const int id = m_nodes.size();
     m_nodes.append(node);
@@ -171,29 +174,85 @@ void VaultIndex::addEdge(int a, int b) {
     m_adj[b].append(a);
 }
 
-void VaultIndex::parseFile(int id) {
+bool VaultIndex::parseFile(int id) {
     if (id < 0 || id >= m_nodes.size())
-        return;
+        return false;
     const QString path = m_nodes.at(id).path;
     QFile f(path);
     if (!f.open(QFile::ReadOnly))
-        return;
+        return false;
     const QByteArray data = f.read(kMaxFileSize + 1);
     f.close();
     if (data.isEmpty() || data.size() > kMaxFileSize)
-        return;
+        return false;
 
     static const QRegularExpression mdLinkRe(
         QStringLiteral("(?<!!)\\[[^\\]\\n]*\\]\\(\\s*<?([^\\s)>]+)>?"
                        "(?:\\s+[\"'][^\"']*[\"'])?\\s*\\)"));
+    static const QRegularExpression mdLinkTextRe(
+        QStringLiteral("!?\\[([^\\]]*)\\]\\([^)]*\\)"));
+    static const QRegularExpression mdFormattingRe(
+        QStringLiteral("[*_`~]+"));
+
+    auto simplifyHeading = [](QString heading) {
+        heading.replace(mdLinkTextRe, QStringLiteral("\\1"));
+        heading.remove(mdFormattingRe);
+        return heading.simplified();
+    };
+    auto atxHeading = [&simplifyHeading](const QString &line) -> QString {
+        int i = 0;
+        while (i < line.size() && i < 3 && line.at(i) == ' ')
+            ++i;
+        if (i >= line.size() || line.at(i) != '#')
+            return QString();
+        if (i + 1 < line.size() && line.at(i + 1) == '#')
+            return QString(); // not H1
+        int j = i + 1;
+        if (j < line.size() && line.at(j) != ' ' && line.at(j) != '\t')
+            return QString(); // CommonMark requires whitespace after '#'
+        QString content = line.mid(j).trimmed();
+        int end = content.size();
+        while (end > 0 && content.at(end - 1) == '#')
+            --end;
+        if (end < content.size() &&
+            (end == 0 || content.at(end - 1).isSpace())) {
+            content = content.left(end).trimmed();
+        }
+        return simplifyHeading(content);
+    };
+    auto isSetextH1 = [](const QString &line) {
+        const QString t = line.trimmed();
+        if (t.isEmpty())
+            return false;
+        for (const QChar ch : t) {
+            if (ch != '=')
+                return false;
+        }
+        return true;
+    };
 
     const QString text = QString::fromUtf8(data);
     const QStringList lines = text.split('\n');
+
+    // Skip YAML front matter at the top of the file.
+    int firstLine = 0;
+    if (lines.size() > 1 && lines.at(0).trimmed() == "---") {
+        for (int i = 1; i < lines.size(); ++i) {
+            const QString t = lines.at(i).trimmed();
+            if (t == "---" || t == "...") {
+                firstLine = i + 1;
+                break;
+            }
+        }
+    }
+
     bool inFence = false;
     QChar fenceChar;
     int fenceLen = 0;
+    QString h1;
 
-    for (const QString &line : lines) {
+    for (int lineIndex = firstLine; lineIndex < lines.size(); ++lineIndex) {
+        const QString &line = lines.at(lineIndex);
         const QString trimmed = line.trimmed();
         if (inFence) {
             if (trimmed.size() >= fenceLen) {
@@ -212,6 +271,14 @@ void VaultIndex::parseFile(int id) {
                 ++fenceLen;
             inFence = true;
             continue;
+        }
+
+        if (h1.isEmpty()) {
+            h1 = atxHeading(line);
+            if (h1.isEmpty() && lineIndex + 1 < lines.size() &&
+                !trimmed.isEmpty() && isSetextH1(lines.at(lineIndex + 1))) {
+                h1 = simplifyHeading(trimmed);
+            }
         }
 
         // Remove inline code spans so links in `code` are not indexed.
@@ -242,6 +309,14 @@ void VaultIndex::parseFile(int id) {
             addLink(m.captured(1));
         }
     }
+
+    const QString fallback = QFileInfo(path).completeBaseName();
+    const QString newName = h1.isEmpty() ? fallback : h1;
+    if (m_nodes.at(id).name != newName) {
+        m_nodes[id].name = newName;
+        return true;
+    }
+    return false;
 }
 
 int VaultIndex::resolveTargetId(const QString &target,

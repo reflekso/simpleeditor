@@ -60,7 +60,7 @@ private:
     void resetData();
     void addNode(const QString &path);
     void addEdge(int a, int b);
-    void parseFile(int id);
+    bool parseFile(int id);
     int resolveTargetId(const QString &target, const QString &fromPath) const;
 
     QString m_root;
