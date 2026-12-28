@@ -108,4 +108,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release.outputs.tag }}
         run: |
-          gh release upload "$TAG" artifacts/*.xbps artifacts/SHA256SUMS --clobber
+          gh release upload "$TAG" artifacts/*.xbps artifacts/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
