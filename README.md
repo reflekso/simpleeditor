@@ -494,7 +494,7 @@ sudo xbps-install -R "$PWD/dist" simpleeditor
 (например `v1.3.0`):
 
 1. создаёт GitHub Release с описанием из раздела `CHANGELOG.md`;
-2. собирает `.xbps` для Void Linux в чистом контейнере `voidlinux/voidlinux`;
+2. собирает `.xbps` для Void Linux в чистом контейнере Void Linux;
 3. прикрепляет пакет и `SHA256SUMS` к релизу.
 
 Локально достаточно:

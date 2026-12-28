@@ -48,12 +48,16 @@ jobs:
           } > "$NOTES_FILE.tmp"
           mv "$NOTES_FILE.tmp" "$NOTES_FILE"
 
-      - name: Create GitHub Release
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          gh release create "$TAG" --title "SimpleEditor ${TAG#v}" --notes-file release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "SimpleEditor ${TAG#v}" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --title "SimpleEditor ${TAG#v}" --notes-file release-notes.md
+          fi
 
   package:
     runs-on: ubuntu-latest
@@ -66,9 +70,9 @@ jobs:
           docker run --rm \
             -v "$PWD:/src" -w /src \
             -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
-            voidlinux/voidlinux:latest sh -c '
+            ghcr.io/void-linux/void-glibc:latest sh -c '
               set -e
-              xbps-install -Sy
+              xbps-install -S -y -u
               xbps-install -y qt6-base-devel qtermwidget-qt6-devel gcc cmake make pkg-config xbps
               ./package.sh
               chown -R "$HOST_UID:$HOST_GID" build dist
