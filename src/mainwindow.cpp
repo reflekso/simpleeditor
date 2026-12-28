@@ -5,6 +5,8 @@
 #include "markdownview.h"
 #include "imageview.h"
 #include "gitfilesystemmodel.h"
+#include "graphview.h"
+#include "vaultindex.h"
 
 #include <QApplication>
 #include <QFileDialog>
@@ -93,12 +95,36 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     helpView->setObjectName("helpView");
     helpView->setOpenExternalLinks(true);
     imageView = new ImageView(this);
+    vaultIndex = new VaultIndex(this);
+    graphView = new GraphView(vaultIndex, this);
     stack = new QStackedWidget(this);
     stack->addWidget(rawEdit);
     stack->addWidget(renderView);
     stack->addWidget(helpView);
     stack->addWidget(imageView);
+    stack->addWidget(graphView);
     setCentralWidget(stack);
+
+    connect(graphView, &GraphView::fileActivated, this,
+            [this](const QString &path) { openPath(path); });
+    connect(renderView, &QTextBrowser::anchorClicked, this,
+            &MainWindow::openLink);
+
+    graphRefreshTimer = new QTimer(this);
+    graphRefreshTimer->setSingleShot(true);
+    graphRefreshTimer->setInterval(450);
+    connect(graphRefreshTimer, &QTimer::timeout, this, [this]() {
+        if (vaultIndex)
+            vaultIndex->rebuild();
+    });
+    connect(vaultIndex, &VaultIndex::finished, this, [this]() {
+        if (stack && stack->currentWidget() == graphView) {
+            showStatus(QStringLiteral("Graph: %1 notes, %2 links")
+                           .arg(vaultIndex->nodeCount())
+                           .arg(vaultIndex->edgeCount()));
+        }
+    });
+    vaultIndex->setRoot(explorerRoot);
 
     // ---- Explorer dock (left) ----
     explorerDock = new QDockWidget("Explorer", this);
@@ -212,6 +238,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     QMenu *viewMenu = menuBar()->addMenu("View");
     viewMenu->addAction(actions["view-raw"]);
     viewMenu->addAction(actions["view-render"]);
+    viewMenu->addSeparator();
+    viewMenu->addAction(actions["graph"]);
     viewMenu->addSeparator();
     viewMenu->addAction(actions["toggle-explorer"]);
     viewMenu->addAction(actions["toggle-terminal"]);
@@ -385,6 +413,11 @@ void MainWindow::applyConfig() {
 
     if (imageView)
         imageView->setBackgroundColor(mdBg);
+    if (graphView) {
+        const QColor mdMuted =
+            mdBg.lightness() < 128 ? mdFg.darker(135) : mdFg.lighter(155);
+        graphView->setTheme(mdBg, mdFg, mdMuted, mdAccent, mdBorder, mdPanel);
+    }
 
     if (terminal) {
         terminal->setTerminalFont(QFont(terminalFontFamily, terminalFontSize));
@@ -581,6 +614,7 @@ void MainWindow::setupActions() {
     add("toggle-terminal", "Terminal", &MainWindow::toggleTerminal);
     add("view-raw", "Markdown (ASCII)", &MainWindow::setRawMode);
     add("view-render", "Markdown (Rendered)", &MainWindow::setRenderMode);
+    add("graph", "Graph View", &MainWindow::showGraph);
     add("reload-config", "Reload Config", &MainWindow::reloadConfig);
     add("open-config", "Open Config File", &MainWindow::openConfigFile);
     add("help", "Documentation", &MainWindow::showHelp);
@@ -615,6 +649,7 @@ void MainWindow::applyBinds() {
     def("workspace-prev", "Ctrl+PgUp");
     def("view-raw", "Ctrl+1");
     def("view-render", "Ctrl+2");
+    def("graph", "Ctrl+G");
     def("reload-config", "F5");
     def("help", "F1");
     def("back-to-editor", "Esc");
@@ -691,6 +726,7 @@ void MainWindow::createFileIn(const QString &dir) {
     showStatus("Created: " + path);
     if (dirModel)
         dirModel->refresh();
+    scheduleGraphRefresh();
     QTimer::singleShot(200, this, [this, path]() {
         const QModelIndex idx = dirModel->index(path);
         if (idx.isValid()) {
@@ -724,6 +760,7 @@ void MainWindow::createFolderIn(const QString &dir) {
     showStatus("Created: " + path);
     if (dirModel)
         dirModel->refresh();
+    scheduleGraphRefresh();
     QTimer::singleShot(200, this, [this, path]() {
         const QModelIndex idx = dirModel->index(path);
         if (idx.isValid()) {
@@ -761,6 +798,17 @@ void MainWindow::openPath(const QString &path) {
     if (actions.contains("save-file"))
         actions["save-file"]->setEnabled(true);
     setWindowTitle(QFileInfo(path).fileName() + " — SimpleEditor");
+    if (graphView) {
+        const QString absPath = QFileInfo(path).absoluteFilePath();
+        graphView->setCurrentFile(absPath);
+        if (vaultIndex && VaultIndex::isMarkdownPath(path) &&
+            !vaultIndex->root().isEmpty() &&
+            vaultIndex->nodeForPath(absPath) < 0) {
+            const QString rel = QDir(vaultIndex->root()).relativeFilePath(absPath);
+            if (!rel.startsWith(".."))
+                scheduleGraphRefresh();
+        }
+    }
     setRenderMode();
     showStatus("Opened: " + path);
 }
@@ -773,6 +821,8 @@ bool MainWindow::openImage(const QString &path) {
     }
     currentFile = path;
     currentFileIsImage = true;
+    if (graphView)
+        graphView->setCurrentFile(QFileInfo(path).absoluteFilePath());
     if (actions.contains("save-file"))
         actions["save-file"]->setEnabled(false);
     if (actions.contains("view-raw"))
@@ -811,12 +861,15 @@ void MainWindow::saveFile() {
     f.close();
     if (dirModel)
         dirModel->refresh();
+    scheduleGraphRefresh();
     showStatus("Saved: " + currentFile);
 }
 
 void MainWindow::closeFile() {
     currentFile.clear();
     currentFileIsImage = false;
+    if (graphView)
+        graphView->setCurrentFile(QString());
     rawEdit->clear();
     renderView->clear();
     imageView->clear();
@@ -1018,6 +1071,11 @@ void MainWindow::switchWorkspace(int index, bool persist) {
         workspaceCombo->setToolTip(ws.name + "\n" + ws.path);
     }
     updatingWorkspaceUi = false;
+
+    if (graphRefreshTimer)
+        graphRefreshTimer->stop();
+    if (vaultIndex)
+        vaultIndex->setRoot(ws.path);
 
     if (dirModel) {
         dirModel->setRootPath(ws.path);
@@ -1264,7 +1322,9 @@ void MainWindow::reloadConfig() {
 
     if (imageView)
         imageView->setBackgroundColor(mdBg);
-    if (currentFileIsImage && imageView->hasImage()) {
+    if (graphView && stack->currentWidget() == graphView) {
+        // Keep the graph page open across config reloads.
+    } else if (currentFileIsImage && imageView->hasImage()) {
         if (stack->currentWidget() == helpView)
             stack->setCurrentWidget(helpView);
         else
@@ -1466,6 +1526,100 @@ void MainWindow::applyRenderMargins() {
     fmt.setTopMargin(markdownPadding);
     fmt.setBottomMargin(markdownPadding);
     doc->rootFrame()->setFrameFormat(fmt);
+}
+
+void MainWindow::scheduleGraphRefresh() {
+    if (graphRefreshTimer)
+        graphRefreshTimer->start();
+}
+
+void MainWindow::showGraph() {
+    if (!graphView || !vaultIndex)
+        return;
+    const QString root = QDir::cleanPath(explorerRoot);
+    if (QFileInfo(explorerRoot).isDir() && vaultIndex->root() != root)
+        vaultIndex->setRoot(explorerRoot);
+    graphView->setCurrentFile(currentFile.isEmpty()
+                                  ? QString()
+                                  : QFileInfo(currentFile).absoluteFilePath());
+    stack->setCurrentWidget(graphView);
+    graphView->showGraph();
+    graphView->setFocus();
+    if (actions.contains("view-raw"))
+        actions["view-raw"]->setChecked(false);
+    if (actions.contains("view-render"))
+        actions["view-render"]->setChecked(false);
+    showStatus("Graph view — click a note to open");
+}
+
+void MainWindow::openLink(const QUrl &url) {
+    if (!url.isValid())
+        return;
+    const QString scheme = url.scheme().toLower();
+
+    if (scheme == "note") {
+        QString target = QUrl::fromPercentEncoding(url.path().toUtf8());
+        if (target.isEmpty())
+            target = QUrl::fromPercentEncoding(
+                url.toString(QUrl::RemoveScheme | QUrl::RemoveFragment)
+                    .toUtf8());
+        QString path;
+        if (vaultIndex) {
+            path = vaultIndex->resolveNotePath(target, currentFile);
+            if (path.isEmpty())
+                path = vaultIndex->findByStem(
+                    QFileInfo(target).completeBaseName());
+        }
+        if (!path.isEmpty())
+            openPath(path);
+        else
+            showStatus("Note not found: " + target);
+        return;
+    }
+
+    if (scheme == "file" || scheme.isEmpty()) {
+        QString local = scheme == "file" ? url.toLocalFile() : url.path();
+        if (local.isEmpty())
+            return;
+        if (scheme.isEmpty() && !currentFile.isEmpty()) {
+            local = QDir(QFileInfo(currentFile).absolutePath())
+                        .filePath(local);
+        }
+        const QFileInfo fi(local);
+        if (fi.exists()) {
+            if (fi.isFile())
+                openPath(fi.absoluteFilePath());
+            else
+                showStatus("Not a file: " + local);
+            return;
+        }
+        if (vaultIndex) {
+            QString resolved = vaultIndex->resolveNotePath(local, currentFile);
+            if (resolved.isEmpty() && QFileInfo(local).isAbsolute() &&
+                !currentFile.isEmpty()) {
+                const QString rel = QDir(QFileInfo(currentFile).absolutePath())
+                                        .relativeFilePath(local);
+                if (!rel.startsWith(".."))
+                    resolved = vaultIndex->resolveNotePath(rel, currentFile);
+            }
+            if (resolved.isEmpty())
+                resolved = vaultIndex->findByStem(
+                    QFileInfo(local).completeBaseName());
+            if (!resolved.isEmpty()) {
+                openPath(resolved);
+                return;
+            }
+        }
+        showStatus("File not found: " + local);
+        return;
+    }
+
+    if (scheme == "http" || scheme == "https" || scheme == "mailto" ||
+        scheme == "ftp") {
+        QDesktopServices::openUrl(url);
+        return;
+    }
+    showStatus("Unsupported link: " + url.toString());
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event) {

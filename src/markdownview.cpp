@@ -375,7 +375,7 @@ void MermaidObject::drawObject(QPainter *painter, const QRectF &rect,
 
 MarkdownView::MarkdownView(QWidget *parent) : QTextBrowser(parent) {
     setFrameShape(QFrame::NoFrame);
-    setOpenExternalLinks(true);
+    setOpenExternalLinks(false);
     setLineWrapMode(QTextEdit::WidgetWidth);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 

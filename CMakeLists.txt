@@ -41,6 +41,10 @@ add_executable(simpleeditor
     src/mermaidrenderer.h
     src/imageview.cpp
     src/imageview.h
+    src/vaultindex.cpp
+    src/vaultindex.h
+    src/graphview.cpp
+    src/graphview.h
     src/gitfilesystemmodel.cpp
     src/gitfilesystemmodel.h
     data/resources.qrc

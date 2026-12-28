@@ -63,7 +63,8 @@ bind = Ctrl+Shift+T, toggle-terminal
 bind = Ctrl+PgDown, workspace-next
 bind = Ctrl+PgUp, workspace-prev
 bind = Ctrl+1, view-raw
-bind = Ctrl+2, view-render</pre>
+bind = Ctrl+2, view-render
+bind = Ctrl+G, graph</pre>
 
 <p>Правила:</p>
 <ul>
@@ -265,6 +266,7 @@ workspaces находится в заголовке проводника:</p>
 <tr><td><code>toggle-terminal</code></td><td>Показать/скрыть встроенный терминал снизу.</td></tr>
 <tr><td><code>view-raw</code></td><td>Режим Markdown как обычный ASCII-текст.</td></tr>
 <tr><td><code>view-render</code></td><td>Красивый рендер Markdown (как на GitHub).</td></tr>
+<tr><td><code>graph</code></td><td>Открыть граф заметок workspace.</td></tr>
 <tr><td><code>reload-config</code></td><td>Перечитать конфиг и применить настройки.</td></tr>
 <tr><td><code>open-config</code></td><td>Открыть файл конфигурации в редакторе.</td></tr>
 <tr><td><code>help</code></td><td>Открыть эту справку (встроенная страница).</td></tr>
@@ -287,6 +289,7 @@ bind = Ctrl+PgDown, workspace-next
 bind = Ctrl+PgUp, workspace-prev
 bind = Ctrl+1, view-raw
 bind = Ctrl+2, view-render
+bind = Ctrl+G, graph
 bind = F5, reload-config
 bind = F1, help
 bind = Esc, back-to-editor</pre>
@@ -317,6 +320,19 @@ bind = Esc, back-to-editor</pre>
 вписывается в окно; <code>Ctrl</code>+колесо масштабирует, двойной клик
 переключает «вписать / 100%», при увеличении картинку можно перетаскивать
 мышью. В этом режиме сохранение отключено — файл только просматривается.</p>
+<h3>Ссылки между заметками и граф</h3>
+<p>В отрендеренном Markdown работают обычные относительные ссылки
+<code>[текст](other.md)</code> и ссылки в стиле Obsidian
+<code>[[Заметка]]</code>, <code>[[Заметка|подпись]]</code>,
+<code>[[Заметка#Заголовок]]</code>. Если файл не указан с расширением,
+он ищется по имени в текущем workspace. Клик открывает документ в редакторе,
+внешние ссылки открываются браузером.</p>
+<p><b>View → Graph View</b> (<code>Ctrl+G</code>) показывает граф связей между
+Markdown-заметками workspace: узлы — файлы, линии — ссылки. Клик по узлу
+открывает заметку; колесо масштабирует, перетаскивание двигает граф,
+двойной клик по пустому месту вписывает его в окно. Индекс строится в фоне
+порциями и хранит только пути, имена и связи, поэтому большие папки не
+занимают много памяти и не подвешивают интерфейс.</p>
 <h3>Mermaid</h3>
 <p>Блок кода с языком <code>mermaid</code> рендерится как диаграмма:
 flowchart/graph, sequenceDiagram, classDiagram, stateDiagram, erDiagram,
@@ -387,6 +403,7 @@ bind = Ctrl+Shift+E, toggle-explorer
 bind = Ctrl+Shift+T, toggle-terminal
 bind = Ctrl+1, view-raw
 bind = Ctrl+2, view-render
+bind = Ctrl+G, graph
 bind = F5, reload-config
 bind = F1, help
 bind = Esc, back-to-editor</pre>

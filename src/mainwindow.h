@@ -12,6 +12,7 @@
 #include <QAction>
 #include <QHash>
 #include <QColor>
+#include <QUrl>
 
 #include "config.h"
 
@@ -20,6 +21,9 @@ class MarkdownHighlighter;
 class MarkdownView;
 class ImageView;
 class GitFileSystemModel;
+class VaultIndex;
+class GraphView;
+class QTimer;
 class QComboBox;
 class QToolButton;
 class QMenu;
@@ -54,6 +58,8 @@ private slots:
     void removeWorkspace();
     void nextWorkspace();
     void previousWorkspace();
+    void showGraph();
+    void openLink(const QUrl &url);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -70,6 +76,7 @@ private:
     void applyBinds();
     void renderMarkdown();
     void applyRenderMargins();
+    void scheduleGraphRefresh();
     bool openImage(const QString &path);
     void showStatus(const QString &msg);
     QString selectedDirectory() const;
@@ -104,6 +111,9 @@ private:
     MarkdownView *renderView;
     QTextBrowser *helpView;
     ImageView *imageView;
+    GraphView *graphView = nullptr;
+    VaultIndex *vaultIndex = nullptr;
+    QTimer *graphRefreshTimer = nullptr;
     QDockWidget *explorerDock;
     QWidget *explorerHeader;
     QComboBox *workspaceCombo;
