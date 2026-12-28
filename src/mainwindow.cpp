@@ -1557,26 +1557,6 @@ void MainWindow::openLink(const QUrl &url) {
         return;
     const QString scheme = url.scheme().toLower();
 
-    if (scheme == "note") {
-        QString target = QUrl::fromPercentEncoding(url.path().toUtf8());
-        if (target.isEmpty())
-            target = QUrl::fromPercentEncoding(
-                url.toString(QUrl::RemoveScheme | QUrl::RemoveFragment)
-                    .toUtf8());
-        QString path;
-        if (vaultIndex) {
-            path = vaultIndex->resolveNotePath(target, currentFile);
-            if (path.isEmpty())
-                path = vaultIndex->findByStem(
-                    QFileInfo(target).completeBaseName());
-        }
-        if (!path.isEmpty())
-            openPath(path);
-        else
-            showStatus("Note not found: " + target);
-        return;
-    }
-
     if (scheme == "file" || scheme.isEmpty()) {
         QString local = scheme == "file" ? url.toLocalFile() : url.path();
         if (local.isEmpty())

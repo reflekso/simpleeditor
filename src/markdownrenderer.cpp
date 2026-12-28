@@ -181,49 +181,6 @@ public:
                 w.replace(m.capturedStart(), m.capturedLength(), addToken(html));
             }
 
-            // Wiki links: [[Note]], [[Note|Alias]], [[Note#Heading|Alias]]
-            {
-                QRegularExpression wikiRe("\\[\\[([^\\[\\]\\n]+?)\\]\\]");
-                QRegularExpressionMatch wm;
-                while ((wm = wikiRe.match(w)).hasMatch()) {
-                    const QString inner = wm.captured(1);
-                    QString target = inner;
-                    QString alias;
-                    const int pipe = target.indexOf('|');
-                    if (pipe >= 0) {
-                        alias = target.mid(pipe + 1).trimmed();
-                        target = target.left(pipe).trimmed();
-                    }
-                    QString targetPath = target;
-                    QString anchor;
-                    const int hash = targetPath.indexOf('#');
-                    if (hash >= 0) {
-                        anchor = targetPath.mid(hash + 1).trimmed();
-                        targetPath.truncate(hash);
-                    }
-                    targetPath = targetPath.trimmed();
-                    QString html;
-                    if (targetPath.isEmpty()) {
-                        html = escapeHtml(inner);
-                    } else {
-                        const QString display = alias.isEmpty() ? target : alias;
-                        QString href = "note:" +
-                                       QString::fromLatin1(
-                                           QUrl::toPercentEncoding(targetPath));
-                        if (!anchor.isEmpty()) {
-                            href += "#" + QString::fromLatin1(
-                                              QUrl::toPercentEncoding(anchor));
-                        }
-                        html = "<a href=\"" + escapeAttr(href) +
-                               "\" style=\"color: " + accent +
-                               "; text-decoration: none;\">" +
-                               escapeHtml(display) + "</a>";
-                    }
-                    w.replace(wm.capturedStart(), wm.capturedLength(),
-                              addToken(html));
-                }
-            }
-
             // Links: [label](url "title")
             QRegularExpression linkRe(
                 "\\[([^\\]]+)\\]\\(\\s*([^\\s\\)]+)(?:\\s+[\"']([^\"']*)[\"'])?\\s*\\)");

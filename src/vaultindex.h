@@ -12,7 +12,7 @@
 #include <QTimer>
 #include <QVector>
 
-// Lightweight index of Markdown notes and wiki/Markdown links in a workspace.
+// Lightweight index of Markdown notes and links in a workspace.
 // File contents are read one file at a time and discarded immediately; only
 // paths, display names, integer edges and adjacency lists stay in memory.
 class VaultIndex : public QObject {

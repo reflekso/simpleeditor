@@ -88,7 +88,6 @@ void MarkdownHighlighter::rebuildFormats() {
     // Links and images: visible text and target URL get different colours.
     add("!?\\[([^\\]]+)\\]\\([^)]+\\)", linkTextFmt, 1);
     add("!?\\[[^\\]]+\\]\\(([^)]+)\\)", linkUrlFmt, 1);
-    add("\\[\\[[^\\]\\n]+\\]\\]", linkTextFmt);
 
     // Inline code last, so emphasis inside backticks is overridden.
     add("`[^`]+`", inlineCodeFmt);

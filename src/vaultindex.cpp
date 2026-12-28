@@ -183,8 +183,6 @@ void VaultIndex::parseFile(int id) {
     if (data.isEmpty() || data.size() > kMaxFileSize)
         return;
 
-    static const QRegularExpression wikiRe(
-        QStringLiteral("\\[\\[([^\\[\\]\\n]+?)\\]\\]"));
     static const QRegularExpression mdLinkRe(
         QStringLiteral("(?<!!)\\[[^\\]\\n]*\\]\\(\\s*<?([^\\s)>]+)>?"
                        "(?:\\s+[\"'][^\"']*[\"'])?\\s*\\)"));
@@ -229,13 +227,8 @@ void VaultIndex::parseFile(int id) {
             }
         }
 
-        auto addLink = [&](const QString &rawTarget, bool wiki) {
-            QString target = rawTarget.trimmed();
-            if (wiki) {
-                const int pipe = target.indexOf('|');
-                if (pipe >= 0)
-                    target = target.left(pipe).trimmed();
-            }
+        auto addLink = [&](const QString &rawTarget) {
+            const QString target = rawTarget.trimmed();
             if (target.isEmpty())
                 return;
             const int to = resolveTargetId(target, path);
@@ -243,15 +236,10 @@ void VaultIndex::parseFile(int id) {
                 addEdge(id, to);
         };
 
-        auto it = wikiRe.globalMatch(clean);
+        auto it = mdLinkRe.globalMatch(clean);
         while (it.hasNext()) {
             const QRegularExpressionMatch m = it.next();
-            addLink(m.captured(1), true);
-        }
-        it = mdLinkRe.globalMatch(clean);
-        while (it.hasNext()) {
-            const QRegularExpressionMatch m = it.next();
-            addLink(m.captured(1), false);
+            addLink(m.captured(1));
         }
     }
 }
