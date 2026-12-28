@@ -11,24 +11,97 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Create GitHub Release
+      - name: Build release notes
+        id: meta
         env:
-          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           VERSION="${TAG#v}"
-          NOTES_FILE="$(mktemp)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          NOTES_FILE=release-notes.md
           awk -v ver="$VERSION" '
             $0 ~ "^## \\[" ver "\\]" { found = 1; next }
             found && /^## \[/ { exit }
             found { print }
           ' CHANGELOG.md > "$NOTES_FILE"
           if ! grep -q '[^[:space:]]' "$NOTES_FILE"; then
-            gh release create "$TAG" --title "SimpleEditor $VERSION" --generate-notes
-          else
-            gh release create "$TAG" --title "SimpleEditor $VERSION" --notes-file "$NOTES_FILE"
+            printf 'Release %s.\n' "$TAG" > "$NOTES_FILE"
           fi
+          {
+            echo "## SimpleEditor ${VERSION}"
+            echo
+            cat "$NOTES_FILE"
+            echo
+            echo "---"
+            echo
+            echo "### Скриншоты"
+            echo
+            echo "![Граф связей заметок](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/screenshots/graph.png)"
+            echo
+            echo "Пакет для Void Linux (x86_64) и контрольная сумма прикреплены к релизу."
+          } > "$NOTES_FILE.tmp"
+          mv "$NOTES_FILE.tmp" "$NOTES_FILE"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          gh release create "$TAG" --title "SimpleEditor ${TAG#v}" --notes-file release-notes.md
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build .xbps in Void Linux container
+        run: |
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            voidlinux/voidlinux:latest sh -c '
+              set -e
+              xbps-install -Sy
+              xbps-install -y qt6-base-devel qtermwidget-qt6-devel gcc cmake make pkg-config xbps
+              ./package.sh
+              chown -R "$HOST_UID:$HOST_GID" build dist
+            '
+
+      - name: Create checksums
+        run: |
+          cd dist
+          sha256sum simpleeditor-*.xbps > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: void-package
+          path: |
+            dist/*.xbps
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+  attach:
+    needs: [release, package]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download package artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: void-package
+          path: artifacts
+
+      - name: Attach package to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          gh release upload "$TAG" artifacts/*.xbps artifacts/SHA256SUMS --clobber

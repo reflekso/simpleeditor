@@ -2,16 +2,26 @@
 
 Лёгкий редактор кода и Markdown на **C++ / Qt6 Widgets** с единым конфигом в
 стиле `hyprland.conf`, встроенным терминалом, подсветкой синтаксиса Markdown,
-workspaces, git-статусами прямо в дереве проекта, рендером Mermaid-диаграмм
-встроенным просмотром изображений, переходами по ссылкам и графом связей
-заметок.
+workspaces, git-статусами прямо в дереве проекта, рендером Mermaid-диаграмм,
+просмотром изображений, переходами по ссылкам и графом связей заметок.
+
+[![Release](https://img.shields.io/github/v/release/reflekso/simpleeditor?style=flat-square&color=4c8dff&label=release)](https://github.com/reflekso/simpleeditor/releases/latest)
+[![License](https://img.shields.io/github/license/reflekso/simpleeditor?style=flat-square&color=4c8dff)](LICENSE)
+[![Qt](https://img.shields.io/badge/Qt-6-41cd52?style=flat-square&logo=qt&logoColor=white)](https://www.qt.io/)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%C2%B7%20Wayland%20%C2%B7%20X11-2e333d?style=flat-square)](#)
+[![Void Linux](https://img.shields.io/badge/package-.xbps-41cd52?style=flat-square)](https://github.com/reflekso/simpleeditor/releases/latest)
 
 Без Electron, без тяжёлых фреймворков и без лишних панелей: только меню
 **File / View / Help**, проводник со списком workspaces слева, редактор по
 центру и настоящий терминал снизу. Углы скруглены, а у панелей нет лишних
 кнопок закрытия/открепления — только аккуратные заголовки.
 
+> **Новое в 1.3.0:** граф связей заметок (`Ctrl+G`), кликабельные относительные
+> ссылки и мягкая раскладка графа с перетаскиванием узлов.
+
 ![SimpleEditor — тёмная тема](screenshots/editor.png)
+
+[Возможности](#возможности) · [Скриншоты](#скриншоты) · [Установка](#установка) · [Конфигурация](#конфигурация) · [Релизы](#релизы)
 
 ## Возможности
 
@@ -29,15 +39,15 @@ workspaces, git-статусами прямо в дереве проекта, р
     блока (Shift+колесо, горизонтальная прокрутка тачпада или перетаскивание
     полосы прокрутки блока) — страница вправо не уезжает.
 - **Ссылки и граф заметок** — обычные относительные Markdown-ссылки
-  `[текст](other.md)` кликабельны в отрендеренном виде и открывают
-  документ в редакторе (работают и на GitHub). `View → Graph View` (`Ctrl+G`) показывает
-  интерактивный граф связей между Markdown-файлами workspace: подписи узлов
-  берутся из первого заголовка H1 файла (если его нет — из имени файла),
-  клик по узлу открывает заметку, узлы можно перетаскивать и закреплять в нужном месте,
-  колесо масштабирует, перетаскивание по фону двигает граф, двойной клик по
-  пустому месту вписывает его в окно. Индексация идёт в фоне порциями и
-  хранит только пути, имена и связи, без загрузки содержимого файлов в
-  память.
+  `[текст](other.md)` кликабельны в отрендеренном виде и открывают документ
+  в редакторе (работают и на GitHub). `View → Graph View` (`Ctrl+G`)
+  показывает интерактивный граф связей между Markdown-файлами workspace:
+  подписи узлов берутся из первого заголовка H1 файла (если его нет — из
+  имени файла), клик по узлу открывает заметку, узлы можно перетаскивать и
+  закреплять в нужном месте, колесо масштабирует, перетаскивание по фону
+  двигает граф, двойной клик по пустому месту вписывает его в окно.
+  Индексация идёт в фоне порциями и хранит только пути, имена и связи, без
+  загрузки содержимого файлов в память.
 - **Настраиваемый рендер** — базовый размер текста, межстрочный интервал,
   ширина колонки, отступы и отдельные масштабы `H1`–`H3`, чтобы заголовки не
   были непропорционально огромными. Можно добавлять свой CSS.
@@ -76,9 +86,14 @@ workspaces, git-статусами прямо в дереве проекта, р
 
 ## Скриншоты
 
-| Git-статусы в проводнике | Подсветка Markdown в режиме написания |
+**Граф связей заметок** — узлы подписаны первым заголовком `H1`, рёбра строятся
+по относительным Markdown-ссылкам:
+
+![SimpleEditor — граф связей заметок](screenshots/graph.png)
+
+| Светлая тема и граф | Кликабельные ссылки в рендере |
 |:---:|:---:|
-| ![Git-статусы](screenshots/git-status.png) | ![Подсветка Markdown](screenshots/highlight.png) |
+| ![SimpleEditor — светлая тема](screenshots/light.png) | ![SimpleEditor — ссылки между заметками](screenshots/links.png) |
 
 Рендер Markdown — таблицы, списки задач, вложенные списки, цитаты и блоки кода:
 
@@ -88,13 +103,17 @@ Mermaid-диаграммы прямо в документе:
 
 ![SimpleEditor — Mermaid](screenshots/mermaid.png)
 
-Светлая тема:
-
-![SimpleEditor — светлая тема](screenshots/light.png)
+| Git-статусы в проводнике | Подсветка Markdown в режиме написания |
+|:---:|:---:|
+| ![Git-статусы](screenshots/git-status.png) | ![Подсветка Markdown](screenshots/highlight.png) |
 
 ## Установка
 
 ### Void Linux — готовый пакет
+
+Готовый `.xbps` для x86_64 прикладывается к каждому
+[GitHub Release](https://github.com/reflekso/simpleeditor/releases/latest)
+вместе с `SHA256SUMS`. Собрать пакет локально из исходников:
 
 ```bash
 # из корня репозитория
@@ -388,7 +407,7 @@ bind = F1, help
 `new-file`, `new-folder`, `open-file`, `open-folder`, `save-file`,
 `close-file`, `close-folder`, `toggle-explorer`, `toggle-terminal`,
 `workspace-rename`, `workspace-remove`, `workspace-next`, `workspace-prev`,
-`view-raw`, `view-render`, `reload-config`, `open-config`, `help`,
+`view-raw`, `view-render`, `graph`, `reload-config`, `open-config`, `help`,
 `back-to-editor`, `quit`.
 
 ### Свой QSS
@@ -452,12 +471,14 @@ sudo xbps-install -R "$PWD/dist" simpleeditor
 │   ├── markdownview.h / .cpp         # QTextBrowser: блоки кода и Mermaid
 │   ├── mermaidrenderer.h / .cpp      # запуск mmdr и загрузка PNG
 │   ├── imageview.h / .cpp            # просмотр изображений
+│   ├── graphview.h / .cpp            # интерактивный граф заметок
+│   ├── vaultindex.h / .cpp           # фоновый индекс ссылок workspace
 │   ├── config.h / .cpp      # парсер editor.conf
 │   ├── help.h / .cpp        # встроенная документация (F1)
 │   ├── markdownhighlighter.h / .cpp  # подсветка Markdown
 │   └── gitfilesystemmodel.h / .cpp   # git-статусы в проводнике
 ├── vendor/mmdr/             # встроенный рендерер Mermaid (MIT)
-├── screenshots/             # скриншоты для README
+├── screenshots/             # скриншоты для README (включая graph.png и links.png)
 ├── CHANGELOG.md
 ├── README.md
 └── LICENSE
@@ -465,17 +486,21 @@ sudo xbps-install -R "$PWD/dist" simpleeditor
 
 ## Релизы
 
-Версия приложения и пакета — **1.2.0**. История изменений —
+Актуальная версия приложения и пакета — **1.3.0**. История изменений —
 в [`CHANGELOG.md`](CHANGELOG.md).
 
 Релизы на GitHub создаются автоматически: workflow
 `.github/workflows/release.yml` запускается на push тега вида `v*`
-(например `v1.2.0`) и создаёт GitHub Release с описанием из `CHANGELOG.md`
-(или автоматически сгенерированными заметками, если раздела нет).
+(например `v1.3.0`):
+
+1. создаёт GitHub Release с описанием из раздела `CHANGELOG.md`;
+2. собирает `.xbps` для Void Linux в чистом контейнере `voidlinux/voidlinux`;
+3. прикрепляет пакет и `SHA256SUMS` к релизу.
+
 Локально достаточно:
 
 ```bash
-git tag -a v1.2.0 -m "SimpleEditor 1.2.0"
+git tag -a v1.3.0 -m "SimpleEditor 1.3.0"
 git push origin main --tags
 ```
 
