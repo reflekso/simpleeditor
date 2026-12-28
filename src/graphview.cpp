@@ -15,10 +15,15 @@
 namespace {
 
 constexpr qreal kGoldenAngle = 2.399963229728653;
-constexpr qreal kIdealEdge = 110.0;
-constexpr qreal kGravity = 0.02;
+// Softer, airier layout than a classic Fruchterman-Reingold graph: links have
+// a longer rest length and a gentler spring, so connected notes are not glued
+// tightly together and leaf nodes can drift apart.
+constexpr qreal kIdealEdge = 175.0;
+constexpr qreal kSpringDivisor = 1.9;
+constexpr qreal kMaxSpring = 95.0;
+constexpr qreal kGravity = 0.017;
 constexpr qreal kTheta = 0.7;
-constexpr qreal kTempDecay = 0.965;
+constexpr qreal kTempDecay = 0.97;
 
 QColor withAlpha(QColor c, int alpha) {
     c.setAlpha(alpha);
@@ -98,6 +103,7 @@ void GraphView::onIndexReset() {
         m_savedPos.insert(nodes.at(i).path, m_pos.at(i));
     m_pos.clear();
     m_force.clear();
+    m_pinned.clear();
     m_knownEdges = 0;
     m_currentNode = -1;
     m_hoverNode = -1;
@@ -141,7 +147,7 @@ void GraphView::onIndexChanged() {
         m_currentNode = m_index->nodeForPath(m_currentFile);
         if (!m_userTransform)
             m_fitPending = true;
-        restartSimulation(qBound(80, 180 + n / 4, 240), 70.0);
+        restartSimulation(qBound(100, 200 + n / 4, 260), 75.0);
     } else if (n != m_pos.size()) {
         const int old = m_pos.size();
         m_pos.resize(n);
@@ -164,6 +170,7 @@ void GraphView::onIndexChanged() {
                 m_fitPending = true;
         }
     }
+    syncPinned();
     m_currentNode = m_index->nodeForPath(m_currentFile);
     update();
 }
@@ -190,6 +197,19 @@ void GraphView::syncNodes() {
         }
     }
     m_knownEdges = m_index->edgeCount();
+    syncPinned();
+}
+
+void GraphView::syncPinned() {
+    const int n = m_pos.size();
+    m_pinned.resize(n);
+    if (!m_index || m_index->nodeCount() < n) {
+        m_pinned.fill(false, n);
+        return;
+    }
+    const auto &nodes = m_index->nodes();
+    for (int i = 0; i < n; ++i)
+        m_pinned[i] = m_pinnedPaths.contains(nodes.at(i).path);
 }
 
 QPointF GraphView::initialPosition(int id, int total) const {
@@ -376,7 +396,8 @@ void GraphView::stepSimulation() {
             if (dist < 1e-6)
                 continue;
         }
-        qreal mag = qMin(dist * dist / kIdealEdge, 220.0);
+        qreal mag = qMin(dist * dist / (kIdealEdge * kSpringDivisor),
+                         kMaxSpring);
         const QPointF f = d / dist * mag;
         m_force[a] += f;
         m_force[b] -= f;
@@ -389,6 +410,8 @@ void GraphView::stepSimulation() {
 
     const qreal temp = m_temperature;
     for (int i = 0; i < n; ++i) {
+        if (i < m_pinned.size() && m_pinned.at(i))
+            continue;
         const QPointF d = m_force.at(i);
         const qreal len = std::hypot(d.x(), d.y());
         if (len > 1e-6) {
@@ -607,7 +630,7 @@ void GraphView::paintEvent(QPaintEvent *event) {
                stats);
     p.drawText(QRect(16, height() - 30, width() - 32, 20),
                Qt::AlignLeft | Qt::AlignVCenter,
-               QStringLiteral("Click a note to open · scroll to zoom · drag to pan · double-click to fit"));
+               QStringLiteral("Click a note to open · drag a node to move it · drag background to pan · scroll to zoom · double-click to fit"));
 }
 
 void GraphView::resizeEvent(QResizeEvent *event) {
@@ -624,6 +647,9 @@ void GraphView::mousePressEvent(QMouseEvent *event) {
         m_dragMoved = false;
         m_pressNode = nodeAtScreen(event->position());
         m_panning = (m_pressNode < 0);
+        if (m_pressNode >= 0 && m_pressNode < m_pos.size())
+            m_dragOffset = m_pos.at(m_pressNode) -
+                           screenToWorld(event->position());
         if (m_panning)
             setCursor(Qt::ClosedHandCursor);
         event->accept();
@@ -642,6 +668,24 @@ void GraphView::mouseMoveEvent(QMouseEvent *event) {
             m_offset += delta;
             m_userTransform = true;
             m_lastMouse = event->position();
+            update();
+        } else if (m_pressNode >= 0 && m_dragMoved &&
+                   m_pressNode < m_pos.size()) {
+            const int node = m_pressNode;
+            m_pos[node] =
+                screenToWorld(event->position()) + m_dragOffset;
+            if (node < m_pinned.size() && !m_pinned.at(node)) {
+                m_pinned[node] = true;
+                if (m_index && node < m_index->nodeCount())
+                    m_pinnedPaths.insert(
+                        m_index->nodes().at(node).path);
+                // Let neighbours yield gently while the node is pinned.
+                restartSimulation(50, 11.0);
+            }
+            m_hoverNode = node;
+            m_userTransform = true;
+            m_lastMouse = event->position();
+            setCursor(Qt::ClosedHandCursor);
             update();
         }
         return;
@@ -664,6 +708,8 @@ void GraphView::mouseReleaseEvent(QMouseEvent *event) {
                 emit fileActivated(m_index->nodes().at(node).path);
             }
         }
+        if (m_pressNode >= 0 && m_dragMoved)
+            restartSimulation(45, 12.0);
         m_pressNode = -1;
         m_panning = false;
         m_dragMoved = false;

@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QPointF>
 #include <QRectF>
+#include <QSet>
 #include <QString>
 #include <QVector>
 #include <QWidget>
@@ -67,6 +68,7 @@ private:
     };
 
     void syncNodes();
+    void syncPinned();
     QPointF initialPosition(int id, int total) const;
     void restartSimulation(int iterations, double temperature);
     void startTimerIfNeeded();
@@ -103,6 +105,9 @@ private:
     int m_pressNode = -1;
     QPointF m_pressPos;
     QPointF m_lastMouse;
+    QPointF m_dragOffset;
+    QSet<QString> m_pinnedPaths;
+    QVector<bool> m_pinned;
     int m_hoverNode = -1;
     int m_currentNode = -1;
     QString m_currentFile;
